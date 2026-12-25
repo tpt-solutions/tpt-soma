@@ -8,9 +8,12 @@ use uuid::Uuid;
 
 /// FHIR R5 Patient resource (subset)
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FhirPatient {
     pub id: String,
+    #[serde(default)]
     pub identifier: Vec<FhirIdentifier>,
+    #[serde(default)]
     pub name: Vec<FhirHumanName>,
     pub gender: Option<String>,
     pub birth_date: Option<String>,
@@ -38,15 +41,25 @@ pub enum FhirDeceased {
 
 /// FHIR R5 Observation resource (subset for organ function panels)
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FhirObservation {
     pub id: String,
     pub status: String,
+    #[serde(default)]
     pub category: Vec<FhirCodeableConcept>,
     pub code: FhirCodeableConcept,
     pub subject: FhirReference,
+    #[serde(alias = "effectiveDateTime", alias = "effectivePeriod")]
     pub effective: Option<FhirEffective>,
+    #[serde(
+        alias = "valueQuantity",
+        alias = "valueString",
+        alias = "valueCodeableConcept"
+    )]
     pub value: Option<FhirValue>,
+    #[serde(default)]
     pub interpretation: Vec<FhirCodeableConcept>,
+    #[serde(default)]
     pub reference_range: Vec<FhirReferenceRange>,
 }
 
@@ -149,6 +162,81 @@ pub mod loinc {
     pub const HDL: &str = "2085-9";
     pub const LDL: &str = "18262-6";
     pub const TRIGLYCERIDES: &str = "2571-8";
+}
+
+/// FHIR R5 Condition resource (subset): active problem list entries used for
+/// eligibility exclusion and comorbidity checks.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FhirCondition {
+    pub id: String,
+    pub clinical_status: Option<FhirCodeableConcept>,
+    pub code: FhirCodeableConcept,
+    pub subject: FhirReference,
+    pub onset_date_time: Option<String>,
+    pub abatement_date_time: Option<String>,
+}
+
+/// Normalized condition record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClinicalCondition {
+    pub subject_id: String,
+    /// SNOMED CT code (first coding with a SNOMED system, else first coding).
+    pub code: String,
+    pub display: Option<String>,
+    /// True when clinical status is `active` (or `recurrence`/`relapse`) and no
+    /// abatement date is recorded.
+    pub active: bool,
+    pub onset: Option<DateTime<Utc>>,
+}
+
+const SNOMED_SYSTEM: &str = "http://snomed.info/sct";
+
+/// Parse a FHIR Condition into a normalized clinical condition.
+pub fn parse_fhir_condition(c: &FhirCondition) -> Result<ClinicalCondition> {
+    let coding = c
+        .code
+        .coding
+        .iter()
+        .find(|cd| cd.system.as_deref() == Some(SNOMED_SYSTEM))
+        .or_else(|| c.code.coding.first())
+        .ok_or_else(|| OrganonError::Ingestion("Condition missing code".to_string()))?;
+
+    let status_code = c
+        .clinical_status
+        .as_ref()
+        .and_then(|cs| cs.coding.first())
+        .map(|cd| cd.code.as_str());
+    let status_active = matches!(
+        status_code,
+        Some("active") | Some("recurrence") | Some("relapse")
+    );
+    let status_unknown = status_code.is_none();
+    let active = (status_active || status_unknown) && c.abatement_date_time.is_none();
+
+    let onset = match &c.onset_date_time {
+        Some(dt) => Some(
+            DateTime::parse_from_rfc3339(dt)
+                .map(|d| d.with_timezone(&Utc))
+                .map_err(|e| OrganonError::Ingestion(format!("Invalid onset datetime: {}", e)))?,
+        ),
+        None => None,
+    };
+
+    let subject_id = c
+        .subject
+        .reference
+        .strip_prefix("Patient/")
+        .unwrap_or(&c.subject.reference)
+        .to_string();
+
+    Ok(ClinicalCondition {
+        subject_id,
+        code: coding.code.clone(),
+        display: coding.display.clone(),
+        active,
+        onset,
+    })
 }
 
 /// Parse FHIR Observation into normalized clinical observation
@@ -313,6 +401,69 @@ fn map_test_name_to_loinc(test_name: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_observation_without_optional_arrays_parses() {
+        // Real-world FHIR observations often omit category/referenceRange/interpretation.
+        let json = r#"{
+            "id": "obs-1",
+            "status": "final",
+            "code": {"coding": [{"system": "http://loinc.org", "code": "2160-0"}]},
+            "subject": {"reference": "Patient/p-1"},
+            "effectiveDateTime": "2024-05-01T08:00:00Z",
+            "valueQuantity": {"value": 1.1, "unit": "mg/dL"}
+        }"#;
+        let obs: FhirObservation = serde_json::from_str(json).unwrap();
+        assert!(obs.reference_range.is_empty());
+        assert!(parse_fhir_observation(&obs).is_ok());
+    }
+
+    #[test]
+    fn test_parse_fhir_condition_active_snomed() {
+        let json = r#"{
+            "id": "cond-1",
+            "clinicalStatus": {"coding": [{"code": "active"}]},
+            "code": {"coding": [
+                {"system": "http://loinc.org", "code": "X"},
+                {"system": "http://snomed.info/sct", "code": "44054006", "display": "Type 2 diabetes mellitus"}
+            ]},
+            "subject": {"reference": "Patient/p-42"},
+            "onsetDateTime": "2019-03-01T00:00:00Z"
+        }"#;
+        let cond: FhirCondition = serde_json::from_str(json).unwrap();
+        let parsed = parse_fhir_condition(&cond).unwrap();
+        assert_eq!(parsed.subject_id, "p-42");
+        assert_eq!(parsed.code, "44054006");
+        assert!(parsed.active);
+        assert!(parsed.onset.is_some());
+    }
+
+    #[test]
+    fn test_parse_fhir_condition_resolved_is_inactive() {
+        let json = r#"{
+            "id": "cond-2",
+            "clinicalStatus": {"coding": [{"code": "resolved"}]},
+            "code": {"coding": [{"system": "http://snomed.info/sct", "code": "195967001"}]},
+            "subject": {"reference": "p-7"},
+            "abatementDateTime": "2021-01-01T00:00:00Z"
+        }"#;
+        let cond: FhirCondition = serde_json::from_str(json).unwrap();
+        let parsed = parse_fhir_condition(&cond).unwrap();
+        assert!(!parsed.active);
+        assert_eq!(parsed.subject_id, "p-7");
+    }
+
+    #[test]
+    fn test_parse_fhir_condition_rejects_bad_onset() {
+        let json = r#"{
+            "id": "cond-3",
+            "code": {"coding": [{"code": "38341003"}]},
+            "subject": {"reference": "Patient/p-9"},
+            "onsetDateTime": "not-a-date"
+        }"#;
+        let cond: FhirCondition = serde_json::from_str(json).unwrap();
+        assert!(parse_fhir_condition(&cond).is_err());
+    }
 
     #[test]
     fn test_map_test_name_to_loinc() {
