@@ -102,8 +102,8 @@ pub enum IntegrityError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
     use sha2::{Digest, Sha256};
+    use tpt_soma_time::{DateTime, Utc};
     use uuid::Uuid;
 
     #[allow(clippy::too_many_arguments)]
@@ -113,7 +113,7 @@ mod tests {
         resource_class: &str,
         action: &str,
         cohort_scope: Vec<String>,
-        timestamp: DateTime<Utc>,
+        timestamp: DateTime,
         query_fingerprint: &str,
         outcome: &str,
         prev_row_hash: Option<String>,

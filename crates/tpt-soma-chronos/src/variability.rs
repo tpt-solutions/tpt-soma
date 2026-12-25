@@ -1,14 +1,14 @@
 //! Glycemic variability calculations: TIR, TBR, TAR, CV, MAGE
 
 use crate::{ChronosError, Result};
-use chrono::{DateTime, Utc};
+use tpt_soma_time::DateTime;
 
 /// Glycemic variability metrics
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GlycemicVariability {
     pub subject_id: String,
-    pub period_start: DateTime<Utc>,
-    pub period_end: DateTime<Utc>,
+    pub period_start: DateTime,
+    pub period_end: DateTime,
     pub readings_count: usize,
 
     // Time in Range metrics
@@ -52,9 +52,9 @@ pub struct TimeBelowRangeMetrics {
 pub fn calculate_glycemic_variability(
     subject_id: &str,
     readings: &[f64],
-    timestamps: &[DateTime<Utc>],
-    period_start: DateTime<Utc>,
-    period_end: DateTime<Utc>,
+    timestamps: &[DateTime],
+    period_start: DateTime,
+    period_end: DateTime,
 ) -> Result<GlycemicVariability> {
     if readings.len() != timestamps.len() {
         return Err(ChronosError::Variability(
@@ -232,12 +232,12 @@ fn calculate_mage(readings: &[f64]) -> f64 {
 /// Calculate MODD (Mean of Daily Differences)
 fn calculate_modd(
     readings: &[f64],
-    timestamps: &[DateTime<Utc>],
-    period_start: DateTime<Utc>,
-    period_end: DateTime<Utc>,
+    timestamps: &[DateTime],
+    period_start: DateTime,
+    period_end: DateTime,
 ) -> f64 {
     // Group readings by day
-    let mut daily_readings: std::collections::HashMap<chrono::NaiveDate, Vec<f64>> =
+    let mut daily_readings: std::collections::HashMap<tpt_soma_time::NaiveDate, Vec<f64>> =
         std::collections::HashMap::new();
 
     for (i, ts) in timestamps.iter().enumerate() {
@@ -252,7 +252,7 @@ fn calculate_modd(
     }
 
     // Calculate daily means
-    let mut daily_means: Vec<(chrono::NaiveDate, f64)> = daily_readings
+    let mut daily_means: Vec<(tpt_soma_time::NaiveDate, f64)> = daily_readings
         .into_iter()
         .map(|(date, vals)| (date, vals.iter().sum::<f64>() / vals.len() as f64))
         .collect();
@@ -319,7 +319,7 @@ fn calculate_gmi(mean_glucose: f64) -> f64 {
 }
 
 /// Calculate circadian/ultradian rhythm analysis
-pub fn analyze_rhythms(readings: &[f64], timestamps: &[DateTime<Utc>]) -> Result<RhythmAnalysis> {
+pub fn analyze_rhythms(readings: &[f64], timestamps: &[DateTime]) -> Result<RhythmAnalysis> {
     if readings.len() != timestamps.len() || readings.len() < 288 {
         // At least 24h at 5-min intervals
         return Err(ChronosError::Variability(
@@ -397,17 +397,17 @@ fn find_dominant_periods(signal: &[f64]) -> Vec<(f64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use tpt_soma_time::{TimeZone, Utc};
 
     #[test]
     fn test_calculate_glycemic_variability() {
         let readings: Vec<f64> = (0..288)
             .map(|i| 100.0 + 20.0 * (i as f64 * 0.1).sin())
             .collect();
-        let timestamps: Vec<DateTime<Utc>> = (0..288)
+        let timestamps: Vec<DateTime> = (0..288)
             .map(|i| {
                 Utc.with_ymd_and_hms(2024, 1, 1, 0, 0, 0).unwrap()
-                    + chrono::Duration::minutes(i * 5)
+                    + tpt_soma_time::Duration::minutes(i * 5)
             })
             .collect();
 

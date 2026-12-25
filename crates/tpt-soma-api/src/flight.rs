@@ -624,14 +624,14 @@ mod tests {
             sim_storage::SimulationOutput {
                 id: Uuid::new_v4(),
                 run_id: Uuid::new_v4(),
-                ts: chrono::Utc::now(),
+                ts: tpt_soma_time::Utc::now(),
                 series_name: "igf1".to_string(),
                 value: 12.5,
             },
             sim_storage::SimulationOutput {
                 id: Uuid::new_v4(),
                 run_id: Uuid::new_v4(),
-                ts: chrono::Utc::now(),
+                ts: tpt_soma_time::Utc::now(),
                 series_name: "breast".to_string(),
                 value: 3.25,
             },

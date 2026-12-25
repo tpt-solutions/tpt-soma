@@ -1,8 +1,8 @@
 //! Organ imaging ingestion: MRI/CT/ultrasound/PET metadata + blob storage
 
 use crate::{OrganonError, Result};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use tpt_soma_time::DateTime;
 use uuid::Uuid;
 
 /// DICOM metadata for organ imaging
@@ -73,7 +73,7 @@ pub struct OrganImagingRecord {
     pub minio_object_key: String,
     pub checksum_sha256: String,
     pub file_size_bytes: u64,
-    pub ingested_at: DateTime<Utc>,
+    pub ingested_at: DateTime,
     pub organ_system: Option<String>, // UBERON code
     pub laterality: Option<Laterality>,
     pub view_position: Option<String>,

@@ -1,8 +1,8 @@
-use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand};
 use std::str::FromStr;
 use tpt_soma_audit::{AlertSink, AuditLedger, ComplianceReporter, IntegrityAlert, check_and_alert};
 use tpt_soma_core::connection::create_pool;
+use tpt_soma_time::DateTime;
 
 #[derive(Parser)]
 #[command(name = "tpt-soma-audit")]
@@ -229,7 +229,7 @@ struct AuditEventRow {
     actor: String,
     resource_class: String,
     action: String,
-    timestamp: DateTime<Utc>,
+    timestamp: DateTime,
     outcome: String,
 }
 

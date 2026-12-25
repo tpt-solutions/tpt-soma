@@ -2,9 +2,9 @@
 //! emitted trajectories (Phase 3 schema, migration `20240101000006_*`).
 
 use crate::{Result, SimulacrumError};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use tpt_soma_time::DateTime;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -12,7 +12,7 @@ pub struct SimulationRun {
     pub id: Uuid,
     pub subject_id: String,
     pub model_name: String,
-    pub created_at: DateTime<Utc>,
+    pub created_at: DateTime,
     pub status: String,
 }
 
@@ -36,7 +36,7 @@ pub struct CalibrationTarget {
 pub struct SimulationOutput {
     pub id: Uuid,
     pub run_id: Uuid,
-    pub ts: DateTime<Utc>,
+    pub ts: DateTime,
     pub series_name: String,
     pub value: f64,
 }
@@ -134,7 +134,7 @@ pub async fn get_simulation_outputs(pool: &PgPool, run_id: Uuid) -> Result<Vec<S
 pub struct SimulationSeriesPoint {
     pub id: Uuid,
     pub run_id: Uuid,
-    pub ts: DateTime<Utc>,
+    pub ts: DateTime,
     pub series_name: String,
     pub value: f64,
 }
@@ -207,6 +207,7 @@ pub async fn mirror_run_to_plexus(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tpt_soma_time::Utc;
 
     #[test]
     fn test_simulation_run_struct_roundtrip_fields() {

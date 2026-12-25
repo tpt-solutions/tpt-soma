@@ -10,8 +10,8 @@
 //!   allocation must not use this module as its allocation mechanism.
 //! - **Visits** at day offsets from enrollment (day 0 is the enrollment day).
 
-use chrono::{Days, NaiveDate};
 use std::collections::HashSet;
+use tpt_soma_time::{Days, NaiveDate};
 
 use crate::{ClinicaError, Result};
 

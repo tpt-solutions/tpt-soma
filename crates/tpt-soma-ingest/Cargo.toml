@@ -20,7 +20,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-chrono = { workspace = true }
+tpt-soma-time = { workspace = true }
 uuid = { workspace = true }
 axum = { workspace = true }
 tower = { workspace = true }
@@ -42,4 +42,4 @@ sqlx = { workspace = true }
 ed25519-dalek = { workspace = true }
 rand = { workspace = true }
 uuid = { workspace = true }
-chrono = { workspace = true }
+tpt-soma-time = { workspace = true }

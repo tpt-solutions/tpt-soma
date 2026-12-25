@@ -192,7 +192,7 @@ async fn seed(pool: &sqlx::PgPool) {
 
     // Phase 2: CGM readings (3 readings so glycemic variability can be computed)
     for (i, glucose) in [95.0_f64, 142.0, 108.0].into_iter().enumerate() {
-        let ts = chrono::Utc::now() - chrono::Duration::hours(2 - i as i64);
+        let ts = tpt_soma_time::Utc::now() - tpt_soma_time::Duration::hours(2 - i as i64);
         sqlx::query(
             "INSERT INTO cgm_readings (subject_id, ts, glucose_mgdl, source) VALUES ($1, $2, $3, 'DexcomG6')",
         )
@@ -340,8 +340,8 @@ async fn test_real_phi_pilot_full_stack() {
     assert_eq!(summary["phase2_cgm_reading_count"], 3);
 
     // 9. CGM variability with a cgm_continuous token -> 200
-    let start = chrono::Utc::now() - chrono::Duration::hours(3);
-    let end = chrono::Utc::now() + chrono::Duration::hours(1);
+    let start = tpt_soma_time::Utc::now() - tpt_soma_time::Duration::hours(3);
+    let end = tpt_soma_time::Utc::now() + tpt_soma_time::Duration::hours(1);
     let resp = client
         .get(format!(
             "{}/api/v1/cgm/{}/variability?start={}&end={}",

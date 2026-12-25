@@ -1,0 +1,23 @@
+[package]
+name = "tpt-soma-time"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.0"
+license.workspace = true
+authors.workspace = true
+description = "In-house UTC date and time types for tpt-soma (replaces chrono)."
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[features]
+default = []
+# Postgres `timestamptz` and `date` mapping for sqlx.
+sqlx = ["dep:sqlx"]
+
+[dependencies]
+serde = { workspace = true }
+sqlx = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

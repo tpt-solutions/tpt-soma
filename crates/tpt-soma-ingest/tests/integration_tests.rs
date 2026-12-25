@@ -1,4 +1,3 @@
-use chrono::Utc;
 use ed25519_dalek::SigningKey;
 use rand::RngCore;
 use std::fs;
@@ -10,6 +9,7 @@ use tpt_soma_core::query::{graph_neighbors, join_variant_expression};
 use tpt_soma_genomica::{Harmonizer, VariantAnnotationStore, annotation::VariantAnnotation};
 use tpt_soma_harmonize::{MappingTable, OntologySource, ReviewQueue};
 use tpt_soma_ingest::VcfParser;
+use tpt_soma_time::Utc;
 use uuid::Uuid;
 
 /// End-to-end integration test: raw VCF + AnnData file → stored in Keystone → variant/expression joined → queryable

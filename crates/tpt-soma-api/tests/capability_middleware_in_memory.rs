@@ -94,7 +94,7 @@ async fn test_token_verification_expired() {
     let verifying_key = signing_key.verifying_key();
 
     // Token expired 1 hour ago - create token manually without using sign() which overwrites expiry
-    let expiry = (chrono::Utc::now().timestamp() - 3600) as u64;
+    let expiry = (tpt_soma_time::Utc::now().timestamp() - 3600) as u64;
     let backend = LocalSigningBackend::new(signing_key.clone());
     let mut token = CapabilityToken {
         subject: "test-researcher".to_string(),

@@ -1,8 +1,8 @@
 //! 5-minute interval resampling and gap-filling logic for continuous sensor data
 
 use crate::{ChronosError, Result};
-use chrono::{DateTime, Duration, Utc};
 use std::collections::VecDeque;
+use tpt_soma_time::{DateTime, Duration};
 
 /// Resampling configuration
 #[derive(Debug, Clone)]
@@ -33,10 +33,10 @@ pub enum InterpolationMethod {
 
 /// Resample time series to regular intervals with gap filling
 pub fn resample_time_series(
-    timestamps: &[DateTime<Utc>],
+    timestamps: &[DateTime],
     values: &[f64],
     config: &ResampleConfig,
-) -> Result<(Vec<DateTime<Utc>>, Vec<f64>)> {
+) -> Result<(Vec<DateTime>, Vec<f64>)> {
     if timestamps.len() != values.len() {
         return Err(ChronosError::Resampling(
             "Timestamps and values length mismatch".to_string(),
@@ -95,9 +95,9 @@ pub fn resample_time_series(
 
 /// Interpolate value at a specific time
 fn interpolate_at_time(
-    timestamps: &[DateTime<Utc>],
+    timestamps: &[DateTime],
     values: &[f64],
-    target: DateTime<Utc>,
+    target: DateTime,
     config: &ResampleConfig,
 ) -> Result<f64> {
     // Find surrounding points
@@ -172,7 +172,7 @@ fn interpolate_at_time(
 
 /// Gap filling using forward/backward fill with optional interpolation
 pub fn fill_gaps(
-    timestamps: &mut Vec<DateTime<Utc>>,
+    timestamps: &mut Vec<DateTime>,
     values: &mut Vec<f64>,
     max_gap_minutes: i64,
     method: GapFillMethod,
@@ -300,7 +300,7 @@ pub enum RollingStat {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use tpt_soma_time::{TimeZone, Utc};
 
     #[test]
     fn test_resample_linear() {

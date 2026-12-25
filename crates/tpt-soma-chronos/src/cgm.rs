@@ -1,9 +1,9 @@
 //! CGM (Continuous Glucose Monitoring) data ingestion and parsing
 
 use crate::{ChronosError, Result};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use tpt_soma_time::DateTime;
 use uuid::Uuid;
 
 /// CGM reading from a sensor
@@ -11,7 +11,7 @@ use uuid::Uuid;
 pub struct CgmReading {
     pub id: Uuid,
     pub subject_id: String,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: DateTime,
     pub glucose_mgdl: f64,
     pub source: CgmSource,
     pub sensor_id: Option<String>,
@@ -109,7 +109,6 @@ pub mod dexcom {
                 result.map_err(|e| ChronosError::Resampling(format!("CSV parse error: {}", e)))?;
 
             let timestamp = DateTime::parse_from_rfc3339(&record.timestamp)
-                .map(|dt| dt.with_timezone(&Utc))
                 .map_err(|e| ChronosError::Resampling(format!("Invalid timestamp: {}", e)))?;
 
             readings.push(CgmReading {
@@ -219,7 +218,6 @@ pub mod libre {
                 result.map_err(|e| ChronosError::Resampling(format!("CSV parse error: {}", e)))?;
 
             let timestamp = DateTime::parse_from_rfc3339(&record.timestamp)
-                .map(|dt| dt.with_timezone(&Utc))
                 .map_err(|e| ChronosError::Resampling(format!("Invalid timestamp: {}", e)))?;
 
             readings.push(CgmReading {
@@ -301,6 +299,7 @@ pub fn sort_readings(readings: &mut [CgmReading]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tpt_soma_time::Utc;
 
     #[test]
     fn test_validate_cgm_readings() {

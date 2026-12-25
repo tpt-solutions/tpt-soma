@@ -1,8 +1,8 @@
 //! Longitudinal organ function trajectories
 
 use crate::{ChronosError, Result};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use tpt_soma_time::DateTime;
 use uuid::Uuid;
 
 /// Longitudinal trajectory for an organ function test
@@ -15,13 +15,13 @@ pub struct OrganFunctionTrajectory {
     pub unit: String,
     pub time_points: Vec<TrajectoryPoint>,
     pub reference_range: Option<(f64, f64)>, // (low, high)
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: DateTime,
+    pub updated_at: DateTime,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrajectoryPoint {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: DateTime,
     pub value: f64,
     pub is_interpolated: bool,
     pub visit_id: Option<String>,
@@ -60,7 +60,7 @@ pub struct TimeInRange {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Anomaly {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: DateTime,
     pub value: f64,
     pub expected_value: f64,
     pub deviation: f64,
@@ -293,7 +293,7 @@ pub struct TrajectoryComparison {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use tpt_soma_time::{TimeZone, Utc};
 
     #[test]
     fn test_analyze_trajectory_improving() {
@@ -319,19 +319,19 @@ mod tests {
                 visit_id: None,
             },
             TrajectoryPoint {
-                timestamp: base + chrono::Duration::days(30),
+                timestamp: base + tpt_soma_time::Duration::days(30),
                 value: 1.3,
                 is_interpolated: false,
                 visit_id: None,
             },
             TrajectoryPoint {
-                timestamp: base + chrono::Duration::days(60),
+                timestamp: base + tpt_soma_time::Duration::days(60),
                 value: 1.1,
                 is_interpolated: false,
                 visit_id: None,
             },
             TrajectoryPoint {
-                timestamp: base + chrono::Duration::days(90),
+                timestamp: base + tpt_soma_time::Duration::days(90),
                 value: 1.0,
                 is_interpolated: false,
                 visit_id: None,

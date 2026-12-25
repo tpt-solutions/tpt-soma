@@ -13,8 +13,8 @@ pub async fn run_integrity_check(pool: &PgPool) -> Result<crate::integrity::Chai
 pub async fn generate_compliance_report(
     pool: &PgPool,
     cohort: &str,
-    from: chrono::DateTime<chrono::Utc>,
-    to: chrono::DateTime<chrono::Utc>,
+    from: tpt_soma_time::DateTime,
+    to: tpt_soma_time::DateTime,
 ) -> Result<Vec<crate::compliance::ComplianceEntry>, AuditError> {
     let reporter = ComplianceReporter::new(pool);
     let entries = reporter.access_to_cohort(cohort, from, to).await?;

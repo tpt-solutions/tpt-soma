@@ -208,7 +208,7 @@ pub fn audit_event(actor: &str, outcome: &str, rows: u64) -> tpt_soma_audit::Aud
         resource_class: RESOURCE_CLASS.to_string(),
         action: INGEST_ACTION.to_string(),
         cohort_scope: Vec::new(),
-        timestamp: chrono::Utc::now(),
+        timestamp: tpt_soma_time::Utc::now(),
         query_fingerprint: format!("device_state_ingest:rows={rows}"),
         outcome: outcome.to_string(),
         prev_row_hash: None,

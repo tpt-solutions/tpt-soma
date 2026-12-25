@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use sqlx::PgPool;
+use tpt_soma_time::DateTime;
 
 pub struct ComplianceReporter<'a> {
     pool: &'a PgPool,
@@ -13,8 +13,8 @@ impl<'a> ComplianceReporter<'a> {
     pub async fn access_to_cohort(
         &self,
         cohort_id: &str,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: DateTime,
+        to: DateTime,
     ) -> Result<Vec<ComplianceEntry>, ComplianceError> {
         let rows = sqlx::query_as(
             r#"
@@ -38,7 +38,7 @@ impl<'a> ComplianceReporter<'a> {
 pub struct ComplianceEntry {
     pub actor: String,
     pub action: String,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: DateTime,
     pub outcome: String,
 }
 

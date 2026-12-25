@@ -272,8 +272,8 @@ pub async fn get_cgm_readings_by_subject(
 pub async fn get_cgm_readings_in_range(
     pool: &PgPool,
     subject_id: &str,
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
+    start: tpt_soma_time::DateTime,
+    end: tpt_soma_time::DateTime,
 ) -> Result<Vec<CgmReadingRecord>> {
     let rows = sqlx::query_as(
         r#"
@@ -318,7 +318,7 @@ pub struct ClinicalObservationRecord {
     pub loinc_code: String,
     pub value: f64,
     pub unit: Option<String>,
-    pub effective_time: chrono::DateTime<chrono::Utc>,
+    pub effective_time: tpt_soma_time::DateTime,
     pub status: String,
     pub interpretation: Vec<String>,
     pub source: String,
@@ -328,7 +328,7 @@ pub struct ClinicalObservationRecord {
 pub struct CgmReadingRecord {
     pub id: uuid::Uuid,
     pub subject_id: String,
-    pub ts: chrono::DateTime<chrono::Utc>,
+    pub ts: tpt_soma_time::DateTime,
     pub glucose_mgdl: f64,
     pub source: String,
     pub sensor_id: Option<String>,
@@ -392,5 +392,5 @@ pub struct OrganImagingRecord {
     pub minio_object_key: String,
     pub checksum_sha256: String,
     pub file_size_bytes: i64,
-    pub ingested_at: chrono::DateTime<chrono::Utc>,
+    pub ingested_at: tpt_soma_time::DateTime,
 }

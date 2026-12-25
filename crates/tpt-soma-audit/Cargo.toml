@@ -26,15 +26,15 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-chrono = { workspace = true }
+tpt-soma-time = { workspace = true }
 uuid = { workspace = true }
 clap = { workspace = true }
 tpt-soma-core = { path = "../tpt-soma-core", version = "0.1.0" }
 
 [dev-dependencies]
 tokio-test = "0.4"
-sqlx = { workspace = true, features = ["runtime-tokio-rustls", "postgres", "chrono", "uuid"] }
-chrono = { workspace = true }
+sqlx = { workspace = true, features = ["runtime-tokio-rustls", "postgres", "uuid"] }
+tpt-soma-time = { workspace = true }
 uuid = { workspace = true, features = ["v4", "serde"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

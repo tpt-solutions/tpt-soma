@@ -1,9 +1,9 @@
 //! FHIR R5 subset parser and CSV/manual upload ingestion for organ function panels
 
 use crate::{OrganonError, Result};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use tpt_soma_time::{DateTime, Utc};
 use uuid::Uuid;
 
 /// FHIR R5 Patient resource (subset)
@@ -187,7 +187,7 @@ pub struct ClinicalCondition {
     /// True when clinical status is `active` (or `recurrence`/`relapse`) and no
     /// abatement date is recorded.
     pub active: bool,
-    pub onset: Option<DateTime<Utc>>,
+    pub onset: Option<DateTime>,
 }
 
 const SNOMED_SYSTEM: &str = "http://snomed.info/sct";
@@ -217,7 +217,6 @@ pub fn parse_fhir_condition(c: &FhirCondition) -> Result<ClinicalCondition> {
     let onset = match &c.onset_date_time {
         Some(dt) => Some(
             DateTime::parse_from_rfc3339(dt)
-                .map(|d| d.with_timezone(&Utc))
                 .map_err(|e| OrganonError::Ingestion(format!("Invalid onset datetime: {}", e)))?,
         ),
         None => None,
@@ -267,10 +266,8 @@ pub fn parse_fhir_observation(obs: &FhirObservation) -> Result<ClinicalObservati
 
     let effective_time = match &obs.effective {
         Some(FhirEffective::DateTime(dt)) => DateTime::parse_from_rfc3339(dt)
-            .map(|dt| dt.with_timezone(&Utc))
             .map_err(|e| OrganonError::Ingestion(format!("Invalid datetime: {}", e)))?,
         Some(FhirEffective::Period(p)) => DateTime::parse_from_rfc3339(&p.start)
-            .map(|dt| dt.with_timezone(&Utc))
             .map_err(|e| OrganonError::Ingestion(format!("Invalid period start: {}", e)))?,
         None => Utc::now(),
     };
@@ -306,7 +303,7 @@ pub struct ClinicalObservation {
     pub loinc_code: String,
     pub value: f64,
     pub unit: String,
-    pub effective_time: DateTime<Utc>,
+    pub effective_time: DateTime,
     pub status: String,
     pub interpretation: Vec<String>,
 }
@@ -343,7 +340,6 @@ pub fn csv_to_clinical_observation(record: OrganFunctionCsvRecord) -> Result<Cli
     })?;
 
     let effective_time = DateTime::parse_from_rfc3339(&record.test_date)
-        .map(|dt| dt.with_timezone(&Utc))
         .map_err(|e| OrganonError::Ingestion(format!("Invalid date: {}", e)))?;
 
     Ok(ClinicalObservation {

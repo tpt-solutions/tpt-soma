@@ -1,7 +1,7 @@
-use chrono::{DateTime, Utc};
 use tpt_soma_chronos::cgm::{
     CgmSource, TrendArrow, dexcom, libre, sort_readings, validate_cgm_readings,
 };
+use tpt_soma_time::DateTime;
 
 /// Golden-file test: Dexcom CSV export parses into normalized CGM readings with
 /// trend arrows decoded and calibration flag preserved.
@@ -61,18 +61,14 @@ fn test_dexcom_binary_stream() {
 
     // Record 1
     data.extend_from_slice(b"patient1"); // 8 bytes subject_id
-    let ts1 = DateTime::parse_from_rfc3339("2024-01-01T00:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
+    let ts1 = DateTime::parse_from_rfc3339("2024-01-01T00:00:00Z").unwrap();
     data.extend_from_slice(&ts1.timestamp_millis().to_le_bytes()); // 8 bytes timestamp
     data.extend_from_slice(&(110.0f32).to_le_bytes()); // 4 bytes glucose
     data.extend_from_slice(&12345u32.to_le_bytes()); // 4 bytes sensor_id
 
     // Record 2
     data.extend_from_slice(b"patient2"); // 8 bytes subject_id
-    let ts2 = DateTime::parse_from_rfc3339("2024-01-01T00:05:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
+    let ts2 = DateTime::parse_from_rfc3339("2024-01-01T00:05:00Z").unwrap();
     data.extend_from_slice(&ts2.timestamp_millis().to_le_bytes()); // 8 bytes timestamp
     data.extend_from_slice(&(125.0f32).to_le_bytes()); // 4 bytes glucose
     data.extend_from_slice(&67890u32.to_le_bytes()); // 4 bytes sensor_id
@@ -97,18 +93,14 @@ fn test_libre_binary_stream() {
 
     // Record 1
     data.extend_from_slice(b"patient1"); // 8 bytes subject_id
-    let ts1 = DateTime::parse_from_rfc3339("2024-02-01T00:00:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
+    let ts1 = DateTime::parse_from_rfc3339("2024-02-01T00:00:00Z").unwrap();
     data.extend_from_slice(&ts1.timestamp_millis().to_le_bytes()); // 8 bytes timestamp
     data.extend_from_slice(&(140.0f32).to_le_bytes()); // 4 bytes glucose
     data.extend_from_slice(&11111u32.to_le_bytes()); // 4 bytes sensor_id
 
     // Record 2
     data.extend_from_slice(b"patient2"); // 8 bytes subject_id
-    let ts2 = DateTime::parse_from_rfc3339("2024-02-01T00:15:00Z")
-        .unwrap()
-        .with_timezone(&Utc);
+    let ts2 = DateTime::parse_from_rfc3339("2024-02-01T00:15:00Z").unwrap();
     data.extend_from_slice(&ts2.timestamp_millis().to_le_bytes()); // 8 bytes timestamp
     data.extend_from_slice(&(160.0f32).to_le_bytes()); // 4 bytes glucose
     data.extend_from_slice(&22222u32.to_le_bytes()); // 4 bytes sensor_id

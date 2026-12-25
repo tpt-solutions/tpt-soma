@@ -1,7 +1,7 @@
-use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use tpt_soma_audit::{AuditEvent, AuditLedger, integrity::verify_chain};
 use tpt_soma_core::test_helpers::test_pool;
+use tpt_soma_time::{DateTime, Utc};
 use uuid::Uuid;
 
 async fn setup_test_ledger() -> (PgPool, AuditLedger) {
@@ -19,7 +19,7 @@ fn make_test_event(
     resource_class: &str,
     action: &str,
     cohort_scope: Vec<String>,
-    timestamp: DateTime<Utc>,
+    timestamp: DateTime,
     query_fingerprint: &str,
     outcome: &str,
     prev_row_hash: Option<String>,

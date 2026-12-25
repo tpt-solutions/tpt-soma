@@ -1,7 +1,7 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use tpt_soma_time::DateTime;
 use uuid::Uuid;
 
 /// Advisory-lock key that serialises chain appends across every API replica.
@@ -15,7 +15,7 @@ pub struct AuditEvent {
     pub resource_class: String,
     pub action: String,
     pub cohort_scope: Vec<String>,
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: DateTime,
     pub query_fingerprint: String,
     pub outcome: String,
     pub prev_row_hash: Option<String>,
@@ -125,7 +125,7 @@ pub fn compute_row_hash(
 }
 
 /// Truncates to the precision TIMESTAMPTZ stores.
-pub fn truncate_to_micros(ts: DateTime<Utc>) -> DateTime<Utc> {
+pub fn truncate_to_micros(ts: DateTime) -> DateTime {
     DateTime::from_timestamp_micros(ts.timestamp_micros()).unwrap_or(ts)
 }
 

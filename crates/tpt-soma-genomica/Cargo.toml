@@ -20,7 +20,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-chrono = { workspace = true }
+tpt-soma-time = { workspace = true }
 tpt-soma-core = { path = "../tpt-soma-core", version = "0.1.0" }
 tpt-soma-capability = { path = "../tpt-soma-capability", version = "0.1.0" }
 tpt-soma-audit = { path = "../tpt-soma-audit", version = "0.1.0" }

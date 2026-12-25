@@ -1,6 +1,6 @@
-use chrono::Utc;
 use tpt_soma_core::connection::{create_pool, run_migrations};
 use tpt_soma_core::query::get_cross_phase_subject_summary;
+use tpt_soma_time::Utc;
 use uuid::Uuid;
 
 /// Cross-phase integration test: a sample linked across Phase 1 genomic/cytos

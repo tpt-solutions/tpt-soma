@@ -518,8 +518,8 @@ async fn get_organ_trajectory(
             })
             .collect(),
         reference_range: None,
-        created_at: chrono::Utc::now(),
-        updated_at: chrono::Utc::now(),
+        created_at: tpt_soma_time::Utc::now(),
+        updated_at: tpt_soma_time::Utc::now(),
     };
 
     let analysis = chronos_trajectory::analyze_trajectory(&trajectory)
@@ -613,7 +613,7 @@ async fn ingest_organ_imaging(
             minio_object_key: object_key.clone(),
             checksum_sha256: checksum,
             file_size_bytes: data.len() as u64,
-            ingested_at: chrono::Utc::now(),
+            ingested_at: tpt_soma_time::Utc::now(),
             organ_system: metadata.organ_system,
             laterality: None,
             view_position: None,
@@ -757,8 +757,8 @@ async fn get_cgm_readings(
 
 #[derive(serde::Deserialize)]
 struct VariabilityQuery {
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
+    start: tpt_soma_time::DateTime,
+    end: tpt_soma_time::DateTime,
 }
 
 #[axum::debug_handler]
@@ -783,7 +783,7 @@ async fn get_cgm_variability(
     }
 
     let values: Vec<f64> = records.iter().map(|r| r.glucose_mgdl).collect();
-    let timestamps: Vec<chrono::DateTime<chrono::Utc>> = records.iter().map(|r| r.ts).collect();
+    let timestamps: Vec<tpt_soma_time::DateTime> = records.iter().map(|r| r.ts).collect();
 
     let variability = chronos_variability::calculate_glycemic_variability(
         &subject_id,
@@ -1143,7 +1143,7 @@ async fn run_simulation(
     );
     let traj = system.simulate(payload.t0, &init, payload.dt, payload.steps);
     let run_id = Uuid::new_v4();
-    let base = chrono::Utc::now();
+    let base = tpt_soma_time::Utc::now();
     let run = sim_storage::SimulationRun {
         id: run_id,
         subject_id: payload.subject_id.clone(),
@@ -1157,7 +1157,7 @@ async fn run_simulation(
 
     let series = ["adipose", "igf1", "breast"];
     for (t, y) in &traj {
-        let ts = base + chrono::Duration::milliseconds((t * 1000.0) as i64);
+        let ts = base + tpt_soma_time::Duration::milliseconds((t * 1000.0) as i64);
         for (j, name) in series.iter().enumerate() {
             let out = sim_storage::SimulationOutput {
                 id: Uuid::new_v4(),

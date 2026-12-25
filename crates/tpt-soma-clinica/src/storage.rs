@@ -8,9 +8,9 @@ use crate::trial::{
     summarize_adverse_events,
 };
 use crate::{ClinicaError, Result};
-use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgPool, Row};
 use std::collections::{HashMap, HashSet};
+use tpt_soma_time::{DateTime, NaiveDate};
 use uuid::Uuid;
 
 /// Record a clinical-trial cohort definition.
@@ -247,7 +247,7 @@ pub async fn load_subject_enrollment(
     .map_err(ClinicaError::Database)?;
     Ok(row.map(|row| SubjectEnrollment {
         arm: row.get::<Option<String>, _>("arm"),
-        enrolled_on: row.get::<DateTime<Utc>, _>("screened_at").date_naive(),
+        enrolled_on: row.get::<DateTime, _>("screened_at").date_naive(),
     }))
 }
 

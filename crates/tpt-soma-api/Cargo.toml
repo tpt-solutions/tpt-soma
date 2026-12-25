@@ -24,7 +24,7 @@ axum = { workspace = true }
 clap = { workspace = true }
 hex = { workspace = true }
 ed25519-dalek = { workspace = true }
-chrono = { workspace = true }
+tpt-soma-time = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
 rand = { workspace = true }
