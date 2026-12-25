@@ -33,12 +33,14 @@ pub struct Claims {
     pub nonce: Vec<u8>,
 }
 
+/// Writes a `dp_budget` spend row. Callers await this before releasing a noisy
+/// result, so a budget that cannot be recorded is never spent unseen.
 pub async fn record_dp_budget_spend(
-    audit_ledger: &Arc<AuditLedger>,
+    audit_ledger: &AuditLedger,
     actor: &str,
     cohort: &str,
     epsilon_spent: f64,
-) {
+) -> Result<(), tpt_soma_audit::ledger::AuditError> {
     let event = AuditEvent {
         id: Uuid::new_v4(),
         actor: actor.to_string(),
@@ -46,37 +48,50 @@ pub async fn record_dp_budget_spend(
         action: "spend".to_string(),
         cohort_scope: vec![cohort.to_string()],
         timestamp: Utc::now(),
-        query_fingerprint: format!(
-            "dp_budget_spend:cohort={}:epsilon={}",
-            cohort, epsilon_spent
-        ),
+        query_fingerprint: dp_spend_fingerprint(epsilon_spent),
         outcome: "success".to_string(),
         prev_row_hash: None,
         row_hash: String::new(),
     };
-    let _ = audit_ledger.append(event).await;
+    audit_ledger.append(event).await
 }
 
-pub async fn record_dp_budget_spend_with_actor(
-    audit_ledger: &Arc<AuditLedger>,
-    actor: &str,
-    cohort: &str,
-    _epsilon_spent: f64,
-    query_fingerprint: &str,
-) {
-    let event = AuditEvent {
-        id: Uuid::new_v4(),
-        actor: actor.to_string(),
-        resource_class: "dp_budget".to_string(),
-        action: "spend".to_string(),
-        cohort_scope: vec![cohort.to_string()],
-        timestamp: Utc::now(),
-        query_fingerprint: query_fingerprint.to_string(),
-        outcome: "success".to_string(),
-        prev_row_hash: None,
-        row_hash: String::new(),
-    };
-    let _ = audit_ledger.append(event).await;
+/// Fingerprint layout is read back by [`restore_dp_budget`]; change both together.
+fn dp_spend_fingerprint(epsilon_spent: f64) -> String {
+    format!("dp_budget_spend:epsilon={}", epsilon_spent)
+}
+
+/// Rebuilds each cohort's spent epsilon from the `dp_budget` rows. Without this,
+/// a restart or a second replica starts every cohort with a full budget.
+/// Returns the number of spend rows applied.
+pub async fn restore_dp_budget(
+    audit_ledger: &AuditLedger,
+    dp: &mut tpt_soma_core::DifferentialPrivacyService,
+) -> Result<usize, String> {
+    let rows = sqlx::query_as::<_, (Option<String>, String)>(
+        r#"
+        SELECT cohort_scope[1], query_fingerprint
+        FROM audit_ledger
+        WHERE resource_class = 'dp_budget' AND action = 'spend' AND outcome = 'success'
+        ORDER BY seq ASC
+        "#,
+    )
+    .fetch_all(&audit_ledger.pool)
+    .await
+    .map_err(|e| format!("reading dp_budget rows: {e}"))?;
+
+    let mut applied = 0;
+    for (cohort, fingerprint) in rows {
+        let cohort = cohort.ok_or("dp_budget row has no cohort")?;
+        // Accepts the current layout and the older `cohort=…:epsilon=…` one.
+        let epsilon = fingerprint
+            .rsplit_once("epsilon=")
+            .and_then(|(_, value)| value.parse::<f64>().ok())
+            .ok_or_else(|| format!("unrecognised dp_budget fingerprint: {fingerprint}"))?;
+        dp.restore_spend(&cohort, epsilon);
+        applied += 1;
+    }
+    Ok(applied)
 }
 
 pub async fn authenticate_bearer(
@@ -164,6 +179,17 @@ const POLICY: &[(&str, &str, &[&str], &str)] = &[
             "cgm_continuous",
         ],
         "export",
+    ),
+    (
+        "GET",
+        "/api/v1/cohorts/*/budget",
+        &[
+            "genomic_variant",
+            "transcriptomic_scrna",
+            "clinical_observation",
+            "cgm_continuous",
+        ],
+        "read",
     ),
     (
         "POST",
@@ -260,6 +286,39 @@ const POLICY: &[(&str, &str, &[&str], &str)] = &[
         &["simulation_output"],
         "export",
     ),
+    // Phase 4: systemic query computes a trajectory summary without persisting it
+    (
+        "POST",
+        "/api/v1/systemic/query",
+        &["simulation_output"],
+        "read",
+    ),
+    // Phase 4: clinical trial protocols, screening and adverse events
+    ("POST", "/api/v1/trials", &["clinical_trial"], "write"),
+    (
+        "POST",
+        "/api/v1/trials/*/screen",
+        &["clinical_trial"],
+        "write",
+    ),
+    (
+        "POST",
+        "/api/v1/trials/*/adverse-events",
+        &["clinical_trial"],
+        "write",
+    ),
+    (
+        "GET",
+        "/api/v1/trials/*/adverse-events/summary",
+        &["clinical_trial"],
+        "read",
+    ),
+    (
+        "GET",
+        "/api/v1/trials/*/subjects/*/schedule",
+        &["clinical_trial"],
+        "read",
+    ),
 ];
 
 fn path_matches(path: &str, pattern: &str) -> bool {
@@ -300,13 +359,88 @@ fn action_allows(token_action: &str, required: &str) -> bool {
 }
 
 fn extract_cohort_id(path: &str) -> Option<String> {
-    let rest = path.strip_prefix("/api/v1/cohorts/")?;
+    // Trial ids are cohort scopes too: a token scoped to one trial cannot reach another.
+    let rest = path
+        .strip_prefix("/api/v1/cohorts/")
+        .or_else(|| path.strip_prefix("/api/v1/trials/"))?;
     let id = rest.split('/').next().unwrap_or("");
     if id.is_empty() {
         None
     } else {
         Some(id.to_string())
     }
+}
+
+/// One check made by the route policy, with its outcome and the values it compared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PolicyCheck {
+    pub name: &'static str,
+    pub passed: bool,
+    pub detail: String,
+}
+
+/// Evaluate every route-policy check for a token and report each one. The
+/// enforcing path (`enforce_route_policy`) is built on this, so an explanation
+/// cannot drift from what the server actually does.
+///
+/// This covers policy only. It does not check signature, expiry or revocation.
+pub fn explain_route_policy(token: &CapabilityToken, method: &str, path: &str) -> Vec<PolicyCheck> {
+    // Default deny: a route without a POLICY entry is refused for every token.
+    // Adding a route means adding its policy entry; the route-coverage test in
+    // `server.rs` fails until that is done.
+    let Some(required) = required_capability_for(method, path) else {
+        return vec![PolicyCheck {
+            name: "policy entry",
+            passed: false,
+            detail: format!("no POLICY entry for {method} {path} (default deny)"),
+        }];
+    };
+
+    let mut checks = vec![
+        PolicyCheck {
+            name: "resource class",
+            passed: required
+                .allowed_classes
+                .contains(&token.resource_class.as_str()),
+            detail: format!(
+                "token '{}' against allowed {:?}",
+                token.resource_class, required.allowed_classes
+            ),
+        },
+        PolicyCheck {
+            name: "action",
+            passed: action_allows(&token.action, required.action),
+            detail: format!(
+                "token '{}' against required '{}'",
+                token.action, required.action
+            ),
+        },
+    ];
+
+    // Creating a trial mints a new cohort id, so only an unscoped (`*`) token may do it.
+    if path == "/api/v1/trials" {
+        checks.push(PolicyCheck {
+            name: "trial creation",
+            passed: token.cohort_scope.iter().any(|c| c == "*"),
+            detail: format!("requires '*' scope; token has {:?}", token.cohort_scope),
+        });
+    }
+
+    if let Some(cohort_id) = extract_cohort_id(path) {
+        checks.push(PolicyCheck {
+            name: "cohort scope",
+            passed: token
+                .cohort_scope
+                .iter()
+                .any(|c| c == "*" || c == &cohort_id),
+            detail: format!(
+                "cohort '{}' against scope {:?}",
+                cohort_id, token.cohort_scope
+            ),
+        });
+    }
+
+    checks
 }
 
 /// Enforce the token's resource class, action, and cohort scope against the
@@ -316,32 +450,14 @@ pub fn enforce_route_policy(
     method: &str,
     path: &str,
 ) -> Result<(), AuthError> {
-    let Some(required) = required_capability_for(method, path) else {
-        return Ok(());
-    };
-
-    if !required
-        .allowed_classes
-        .contains(&token.resource_class.as_str())
+    if explain_route_policy(token, method, path)
+        .iter()
+        .all(|check| check.passed)
     {
-        return Err(AuthError::InsufficientScope);
+        Ok(())
+    } else {
+        Err(AuthError::InsufficientScope)
     }
-
-    if !action_allows(&token.action, required.action) {
-        return Err(AuthError::InsufficientScope);
-    }
-
-    if let Some(cohort_id) = extract_cohort_id(path) {
-        let in_scope = token
-            .cohort_scope
-            .iter()
-            .any(|c| c == "*" || c == &cohort_id);
-        if !in_scope {
-            return Err(AuthError::InsufficientScope);
-        }
-    }
-
-    Ok(())
 }
 
 /// Enforce a token's optional graph-traversal scope against a concrete OSG
@@ -401,11 +517,12 @@ pub async fn capability_middleware(
         "failure".to_string()
     };
 
-    // Write to audit ledger (fire and forget for performance)
-    let audit_ledger = state.audit_ledger.clone();
-    tokio::spawn(async move {
-        let _ = audit_ledger.append(audit_event).await;
-    });
+    // Fail closed: the response is released only once its audit row is durable.
+    // If the ledger is unavailable, the caller gets no payload.
+    if let Err(err) = state.audit_ledger.append(audit_event).await {
+        tracing::error!(error = %err, "audit append failed; withholding response");
+        return Err(AuthError::AuditUnavailable);
+    }
 
     Ok(response)
 }
@@ -437,6 +554,8 @@ pub enum AuthError {
     TokenRevoked,
     #[error("insufficient scope")]
     InsufficientScope,
+    #[error("audit ledger unavailable")]
+    AuditUnavailable,
 }
 
 impl IntoResponse for AuthError {
@@ -453,6 +572,10 @@ impl IntoResponse for AuthError {
             AuthError::TokenExpired => (StatusCode::UNAUTHORIZED, "Token expired"),
             AuthError::TokenRevoked => (StatusCode::UNAUTHORIZED, "Token revoked"),
             AuthError::InsufficientScope => (StatusCode::FORBIDDEN, "Insufficient scope"),
+            AuthError::AuditUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Audit ledger unavailable; response withheld",
+            ),
         };
         (status, message).into_response()
     }
@@ -503,6 +626,29 @@ mod tests {
             signature: Vec::new(),
             graph_scope: None,
         }
+    }
+
+    #[test]
+    fn test_explain_reports_each_failing_check() {
+        // Right class and action, wrong cohort: only the cohort check fails.
+        let t = token("genomic_variant", "cohort-b", "read");
+        let checks = explain_route_policy(&t, "GET", "/api/v1/cohorts/cohort-a/samples");
+        let failed: Vec<_> = checks
+            .iter()
+            .filter(|c| !c.passed)
+            .map(|c| c.name)
+            .collect();
+        assert_eq!(failed, vec!["cohort scope"]);
+        assert!(enforce_route_policy(&t, "GET", "/api/v1/cohorts/cohort-a/samples").is_err());
+    }
+
+    #[test]
+    fn test_explain_reports_default_deny_for_unlisted_route() {
+        let t = token("genomic_variant", "*", "admin");
+        let checks = explain_route_policy(&t, "DELETE", "/api/v1/nowhere");
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0].name, "policy entry");
+        assert!(!checks[0].passed);
     }
 
     #[test]
@@ -557,9 +703,89 @@ mod tests {
     }
 
     #[test]
-    fn test_route_policy_unmatched_route_allowed() {
-        let t = token("genomic_variant", "cohort-a", "read");
-        enforce_route_policy(&t, "GET", "/health").unwrap();
+    fn test_route_policy_systemic_query_requires_simulation_output() {
+        let sim = token("simulation_output", "cohort-a", "read");
+        enforce_route_policy(&sim, "POST", "/api/v1/systemic/query").unwrap();
+
+        let wrong_class = token("genomic_variant", "cohort-a", "read");
+        assert!(matches!(
+            enforce_route_policy(&wrong_class, "POST", "/api/v1/systemic/query").unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+
+        // An export token outranks read, so it is accepted too.
+        let export = token("simulation_output", "cohort-a", "export");
+        enforce_route_policy(&export, "POST", "/api/v1/systemic/query").unwrap();
+    }
+
+    #[test]
+    fn test_route_policy_trials_class_action_and_scope() {
+        let wrong = token("genomic_variant", "trial-1", "write");
+        assert!(matches!(
+            enforce_route_policy(&wrong, "POST", "/api/v1/trials/trial-1/screen").unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+
+        let read = token("clinical_trial", "trial-1", "read");
+        enforce_route_policy(
+            &read,
+            "GET",
+            "/api/v1/trials/trial-1/adverse-events/summary",
+        )
+        .unwrap();
+        assert!(matches!(
+            enforce_route_policy(&read, "POST", "/api/v1/trials/trial-1/adverse-events")
+                .unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+
+        // Scoped to trial-1 only: trial-2 is out of scope.
+        let write = token("clinical_trial", "trial-1", "write");
+        enforce_route_policy(&write, "POST", "/api/v1/trials/trial-1/screen").unwrap();
+        assert!(matches!(
+            enforce_route_policy(&write, "POST", "/api/v1/trials/trial-2/screen").unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+    }
+
+    #[test]
+    fn test_route_policy_subject_schedule_is_read_and_trial_scoped() {
+        let path = "/api/v1/trials/trial-1/subjects/subject-7/schedule";
+        let read = token("clinical_trial", "trial-1", "read");
+        enforce_route_policy(&read, "GET", path).unwrap();
+
+        // Read-only: a write action is not enough to see a schedule and a read is not enough to write one.
+        let write = token("clinical_trial", "trial-1", "write");
+        enforce_route_policy(&write, "GET", path).unwrap();
+        assert!(matches!(
+            enforce_route_policy(&read, "POST", path).unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+
+        // A token scoped to another trial cannot read this trial's schedule.
+        let other = token("clinical_trial", "trial-2", "read");
+        assert!(matches!(
+            enforce_route_policy(&other, "GET", path).unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+    }
+
+    #[test]
+    fn test_route_policy_trial_creation_requires_wildcard_scope() {
+        let scoped = token("clinical_trial", "trial-1", "write");
+        assert!(matches!(
+            enforce_route_policy(&scoped, "POST", "/api/v1/trials").unwrap_err(),
+            AuthError::InsufficientScope
+        ));
+        let wildcard = token("clinical_trial", "*", "write");
+        enforce_route_policy(&wildcard, "POST", "/api/v1/trials").unwrap();
+    }
+
+    #[test]
+    fn test_route_policy_unmatched_route_denied() {
+        // Default deny: a route with no POLICY entry is refused for every token.
+        let t = token("genomic_variant", "cohort-a", "admin");
+        assert!(enforce_route_policy(&t, "GET", "/api/v1/not-a-real-route").is_err());
     }
 
     #[test]
@@ -608,5 +834,32 @@ mod tests {
         let mut t = token("genomic_variant", "cohort-a", "read");
         t.graph_scope = Some(vec!["*".to_string()]);
         assert!(graph_scope_allows(&t, "node-anything"));
+    }
+}
+
+#[cfg(test)]
+mod db_tests {
+    use super::*;
+
+    /// A fresh service stands in for a restarted process. The spends must still
+    /// count against the cohort's budget.
+    #[tokio::test]
+    #[ignore = "requires running PostgreSQL database at TEST_DATABASE_URL"]
+    async fn test_dp_spend_survives_restart() -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+    {
+        let pool = tpt_soma_core::test_helpers::test_pool().await?;
+        let ledger = AuditLedger::new(pool.clone());
+        sqlx::query("DELETE FROM audit_ledger")
+            .execute(&pool)
+            .await?;
+
+        record_dp_budget_spend(&ledger, "researcher-1", "cohort-restart", 0.4).await?;
+        record_dp_budget_spend(&ledger, "researcher-1", "cohort-restart", 0.3).await?;
+
+        let mut restarted = tpt_soma_core::DifferentialPrivacyService::new(1.0);
+        let applied = restore_dp_budget(&ledger, &mut restarted).await?;
+        assert_eq!(applied, 2);
+        assert!((restarted.remaining_budget("cohort-restart") - 0.3).abs() < 1e-9);
+        Ok(())
     }
 }

@@ -1,6 +1,9 @@
 pub mod auth;
+pub mod device_ingest;
 pub mod error;
 pub mod flight;
+pub mod metrics;
+pub mod rate_limit;
 pub mod secrets;
 pub mod server;
 
