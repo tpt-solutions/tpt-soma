@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 description = "Deterministic ontology mapping (dbSNP rsID, HGNC, LOINC, SNOMED) with human-in-the-loop review."
 readme = "README.md"
-keywords = ['harmonization', 'ontology', 'mapping']
+keywords = ['harmonization', 'ontology', 'mapping', 'loinc', 'snomed']
 categories = ['science']
 
 [dependencies]

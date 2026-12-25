@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 description = "Keystone connection pooling, SQL migrations, query helpers, and the differential-privacy foundation."
 readme = "README.md"
-keywords = ['physiology', 'postgres', 'differential-privacy', 'keystone']
+keywords = ['physiology', 'postgres', 'differential-privacy', 'keystone', 'sqlx']
 categories = ['science', 'database']
 
 [dependencies]

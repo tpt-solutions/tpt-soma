@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 description = "Time-series/CGM engine: resampling, glycemic variability, longitudinal trajectories."
 readme = "README.md"
-keywords = ['cgm', 'time-series', 'chronos', 'physiology']
+keywords = ['cgm', 'time-series', 'chronos', 'physiology', 'glycemic']
 categories = ['science']
 
 [dependencies]

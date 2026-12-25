@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 description = "Organ function, FHIR/CSV ingestion, imaging metadata, and clinical calculators."
 readme = "README.md"
-keywords = ['clinical', 'fhir', 'physiology', 'calculators']
+keywords = ['clinical', 'fhir', 'physiology', 'calculators', 'organ-function']
 categories = ['science']
 
 [dependencies]

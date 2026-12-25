@@ -9,7 +9,7 @@ repository.workspace = true
 homepage.workspace = true
 description = "Computational pathology: metabolic/endocrine, oncology, longevity, and cardiovascular models."
 readme = "README.md"
-keywords = ['pathology', 'metabolic', 'oncology', 'endocrinology']
+keywords = ['pathology', 'metabolic', 'oncology', 'endocrinology', 'translational']
 categories = ['science']
 
 [dependencies]
