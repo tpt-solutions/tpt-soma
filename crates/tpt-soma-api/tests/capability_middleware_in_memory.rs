@@ -114,6 +114,7 @@ async fn test_token_verification_expired() {
         action: token.action.clone(),
         expiry: token.expiry,
         nonce: token.nonce.clone(),
+        graph_scope: token.graph_scope.clone(),
     };
     let payload_bytes = serde_json::to_vec(&payload).expect("serialize");
     let signature = backend.sign(&payload_bytes).expect("sign");

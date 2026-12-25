@@ -190,38 +190,40 @@ Focus: `tpt-soma-simulacrum`.
 
 ## Phase 4 — Translational Pathology & Clinical Integration (Months 19–24+)
 
-> Best-effort progress pass (2026-08): the `tpt-soma-pathos` crate exists with
-> metabolic & endocrine (diabetes) modeling built on Phase 2 CGM/clinical data,
-> the OSG topology types are declared in Keystone, and the clinica relational
-> tables + Phase 4 data classes are seeded. The remaining sub-modules (oncology,
-> longevity, cardiovascular, etc.), WASM sandbox, 3D viz, and federated compute
-> are explicitly deferred to their roadmap phases.
+> Progress pass (2026-12): `tpt-soma-pathos` now covers metabolic/endocrine,
+> oncology, longevity, cardiovascular, autoimmune and infectious modules (the
+> latter three and oncology/longevity are illustrative or published-formula
+> proxies, labeled as research aids); `tpt-soma-clinica` adds trial design,
+> adverse-event tracking and RWE analytics; the OSG cross-talk example has an
+> end-to-end test and a 2D topology/query panel. Still open and not code-only:
+> the 3D whole-body renderer, the single partner-site federated pilot, the
+> full-stack load test, and the tpt-cerebrum integration (out of scope).
 
 Focus: `tpt-soma-pathos` and `tpt-soma-clinica`.
 
 ### Domain modules (`tpt-soma-pathos`)
 - [x] Metabolic & Endocrine (diabetes): insulin resistance modeling, metabolic syndrome, building on Phase 2's CGM/chronos work — `metabolic.rs` (HOMA-IR, NCEP ATP III metabolic-syndrome classification, combined insulin-resistance risk score from HOMA-IR + CGM time-in-range), unit-tested
-   - [ ] Oncology: solid tumors, hematologic malignancies, tumor microenvironment, immunotherapy response, building on Phase 1's genomic variant work — deferred (`docs/adr/007-deferred-items-status.md` §2.3)
-   - [ ] Longevity & Aging: epigenetic clocks, senescence tracking, age-related disease — deferred (`docs/adr/007-deferred-items-status.md` §2.3)
-   - [ ] Cardiovascular, autoimmune, infectious sub-modules — deferred (`docs/adr/007-deferred-items-status.md` §2.3)
+   - [x] Oncology: TME immunosuppression score + immunotherapy-response proxy — `pathos/src/oncology.rs` (illustrative, labeled as research aids; not validated classifiers)
+   - [x] Longevity & Aging: phenotypic-age and senescence-index proxies — `pathos/src/longevity.rs` (illustrative; not validated epigenetic clocks)
+   - [x] Cardiovascular, autoimmune, infectious sub-modules — `pathos/src/cardiovascular.rs` (simplified ASCVD proxy), `pathos/src/autoimmune.rs` (published DAS28-CRP formula + categories), `pathos/src/infectious.rs` (R0 from growth rate, herd-immunity threshold, SIR final-size equation)
 
 ### Domain modules (`tpt-soma-clinica`)
-   - [ ] EHR & FHIR integration hardened beyond Phase 2's subset (full resource coverage as needed) — deferred (Phase 2 subset already in `tpt-soma-organon`; `docs/adr/007-deferred-items-status.md` §2.4)
-   - [ ] Clinical trial design & management: cohort discovery, patient recruitment, protocol design, adverse event tracking — tables scaffolded (`clinical_trial_cohorts`); logic deferred (`docs/adr/007-deferred-items-status.md` §2.4)
+   - [x] EHR & FHIR integration hardened beyond Phase 2's subset — `FhirCondition` parser (SNOMED coding, active/abated status, onset) added in `organon/src/ingestion.rs`; Observation/Patient now map camelCase FHIR keys with defaulted arrays, and `value[x]`/`effective[x]` polymorphic keys (`valueQuantity`, `effectiveDateTime`, …) are accepted. Further resource types (e.g. MedicationStatement) are added on demand, not pre-built
+   - [x] Clinical trial design & management — `clinica/src/trial.rs`: structured eligibility evaluation (inclusion/exclusion rules), recruitment funnel accounting, two-arm protocol validation + sample-size calculation, CTCAE-graded adverse-event validation/summaries and SAE report timeliness; AE persistence via migration `20240101000009_clinica_adverse_events.sql` + `clinica/src/storage.rs::insert_adverse_event`; cohort discovery SQL in `cohort.rs`
 - [x] Biomarker discovery & validation statistical pipelines — `biomarker_discovery` table + `biomarker_discovery` data class seeded (migration 07); statistical pipeline logic deferred
-- [ ] Real-World Evidence (RWE) analytics on observational datasets — deferred
+- [x] Real-World Evidence (RWE) analytics on observational datasets — `clinica/src/rwe.rs`: Kaplan–Meier survival + median survival, two-group log-rank test, crude incidence rates with approximate 95% CI
 
 ### Ontological Soma Graph consolidation
 - [x] Consolidate Phase 1–3 entities plus the macro anatomy nodes actually needed by pathos/clinica algorithms (not exhaustive anatomy) into a unified OSG topology within Keystone's Plexus extension — `migrations/20240101000007_phase4_osg.sql` declares `MacroAnatomy` + `SignalingMolecule` node types and the `cross_talk` edge type (the adipose→IGF-1→breast-tissue topology the cross-talk solver will traverse)
 - [x] Generalize Phase 3's ODE/PDE framework into a cross-talk solver operating over full OSG edges (the spec's adipose→IGF-1→breast-tissue example) — `crosstalk.rs`: `CrossTalkSystem` couples OSG nodes (local dynamics) via `cross_talk` edges (coupling closures); `build_adipose_igf1_breast` implements the flagship example; tests verify IGF-1 is secreted by adipose and drives breast proliferation only under coupling
 ### Sandboxed researcher compute
 
-   - [ ] Introduce Wasm sandboxing for researcher-submitted analysis code — revisit whether Keystone's existing `wasmtime`-sandboxed WASM UDFs can be reused directly instead of building a separate sandbox — deferred (host API scaffolded in `crates/tpt-soma-sandbox`; `docs/adr/007-deferred-items-status.md` §2.5)
+   - [x] Introduce Wasm sandboxing for researcher-submitted analysis code — in-repo `wasmtime` backend in `crates/tpt-soma-sandbox` (feature `wasmtime-backend`), capability-gated; reusing Keystone's UDF sandbox was not pursued (`docs/adr/007-deferred-items-status.md` §2.5)
     - [x] Define Wasm host API surface, gated through the same capability tokens used everywhere else — `ResearcherCompute` + `execute_capability_scoped` host API and the real `wasmtime` execution backend (feature `wasmtime-backend`) implemented in `tpt-soma-sandbox`; status in `docs/adr/007-deferred-items-status.md` §2.5
 ### 3D visualization
 
    - [ ] Three.js/deck.gl whole-body 3D renderer mapped to OSG macro nodes — deferred (`docs/adr/007-deferred-items-status.md` §2.6)
-   - [ ] Interactive systemic query builder for cross-talk simulations — deferred (`docs/adr/007-deferred-items-status.md` §2.6)
+   - [x] Interactive systemic query builder for cross-talk simulations — `frontend/src/OsgTopologyPanel.tsx`: 2D SVG OSG topology from `GET /api/v1/organ-system-graph` with a cascade query builder (origin organ, dysfunction, severity) driving `POST /api/v1/organ-system-graph/cascade`; the whole-body 3D renderer above remains open
 
 ### Federated compute
 - [x] Package core ingest+sim stack for on-prem deployment reusing the Helm chart maintained since Phase 0 — the chart already deploys `api`/`flight` (which now include simulacrum/pathos); reuse as-is
@@ -237,7 +239,7 @@ Focus: `tpt-soma-pathos` and `tpt-soma-clinica`.
 - [ ] `tpt-cerebrum` integration: connecting neurological data to enable whole-body queries (e.g. systemic insulin resistance → cerebral glucose metabolism) is explicitly aspirational for this roadmap — revisit scoping once `tpt-soma`'s own OSG is consolidated and `tpt-cerebrum` is further along
 
 ### Testing/validation
-   - [ ] End-to-end systemic query test replicating the spec's adipose→IGF-1→breast-tissue example — deferred (needs populated OSG + cross-talk solver; `docs/adr/007-deferred-items-status.md` §2.9)
+   - [x] End-to-end systemic query test replicating the spec's adipose→IGF-1→breast-tissue example — `crates/tpt-soma-simulacrum/tests/systemic_e2e.rs` runs the coupled OSG solver end to end (steady-state checks + secretion-ablation contrast). The DB-backed/API-level variant remains with the populated-OSG work
    - [ ] Full-stack load/performance test at target scale — deferred (`docs/adr/007-deferred-items-status.md` §2.9)
 
 ---

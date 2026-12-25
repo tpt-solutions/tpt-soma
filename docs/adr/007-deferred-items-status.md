@@ -109,3 +109,27 @@
   Phase 0 capability/audit/DP choke-points.
 - Deferred items remain explicitly tracked here rather than silently dropped,
   so future passes have a single source of truth.
+
+## 4. Status update (2026-12)
+
+Items below were completed in the latest pass; the earlier sections above are
+kept as the historical record.
+
+- **§2.3 Phase 4 sub-modules:** implemented as `pathos::oncology`,
+  `pathos::longevity`, `pathos::cardiovascular`, `pathos::autoimmune` (published
+  DAS28-CRP formula) and `pathos::infectious` (R0, herd-immunity threshold, SIR
+  final-size equation). Proxies are labeled as research aids, not validated
+  clinical classifiers.
+- **§2.4 clinica:** `clinica::trial` (eligibility, recruitment funnel,
+  protocol/sample-size, adverse events) with migration
+  `20240101000009_clinica_adverse_events.sql`; `clinica::rwe` (Kaplan–Meier,
+  log-rank, incidence rates). FHIR: `FhirCondition` parser added and Observation
+  key mapping hardened (camelCase, polymorphic `value[x]`/`effective[x]`).
+- **§2.6 query builder:** `frontend/src/OsgTopologyPanel.tsx` (2D SVG topology +
+  cascade query). The whole-body 3D renderer is still open.
+- **§2.9 E2E:** `crates/tpt-soma-simulacrum/tests/systemic_e2e.rs` covers the
+  adipose→IGF-1→breast path in-process. The populated-OSG, API-level variant and
+  the full-stack load test are still open.
+- **Not changed (decisions still stand):** §2.1 PyTorch/JAX bridge; §2.7 partner-site
+  pilot (operational, needs a partner); real-PHI and load-test items (need IRB
+  approval and dedicated hardware).
