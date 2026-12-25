@@ -28,7 +28,7 @@ pub fn ascvd_10yr_risk_proxy(
         points -= 2.0;
     }
     points += (total_chol - 180.0).max(0.0) / 40.0;
-    points += ((hdl - 50.0).max(0.0) / 10.0) * -1.0;
+    points -= (hdl - 50.0).max(0.0) / 10.0;
     points += (sbp - 120.0).max(0.0) / 20.0;
     if smoker {
         points += 2.0;
