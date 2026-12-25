@@ -1,6 +1,14 @@
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    # curve25519-dalek AVX-512 scalar-mul bug. No patched release exists for any
+    # version (all are in range 1.1.0-5.0.0). Only the AVX-512 backend is affected,
+    # and it needs `curve25519_dalek_backend="avx512"` or AVX-512 target features,
+    # which this repo never sets (no .cargo/config, no RUSTFLAGS in CI). The default
+    # backend is used. Revisit when a patched curve25519-dalek is released.
+    { id = "RUSTSEC-2026-0620", reason = "No patched version; AVX-512 backend not enabled in this build" },
+]
 
 [licenses]
 version = 2

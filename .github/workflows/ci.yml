@@ -125,6 +125,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y protobuf-compiler
           # Python output only: protoc has no built-in Rust generator, and the
           # Rust crates use hand-written protobuf code (tpt-soma-flight::pb).
+          mkdir -p /tmp/schema_py
           protoc --proto_path=schemas/protobuf schemas/protobuf/*.proto --python_out=/tmp/schema_py
 
   audit-database:
@@ -167,8 +168,8 @@ jobs:
           cargo test -p tpt-soma-audit -- --include-ignored --test-threads=1
           cargo test -p tpt-soma-api --lib db_tests -- --include-ignored --test-threads=1
 
-  sandbox-wasmtime:
-    name: Sandbox (wasmtime backend)
+  sandbox-tpt-wasm:
+    name: Sandbox (tpt-wasm backend)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -176,7 +177,7 @@ jobs:
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p tpt-soma-sandbox --features wasmtime-backend
+      - run: cargo test -p tpt-soma-sandbox --features tpt-wasm-backend
 
   keystone-db:
     name: Keystone DB (full --ignored suite)

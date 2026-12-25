@@ -39,11 +39,27 @@
   `simulacrum::storage::mirror_outputs_to_chronos`, and
   `simulacrum::storage::mirror_run_to_plexus` writes `cross_talk` edges from a
   run to the OSG nodes it touched.
-- **Caveat:** `mirror_run_to_plexus` calls Keystone's Plexus `create_edge`
-  over the Postgres wire; the assumed `(source, target, edge_type, properties)`
-  signature must be validated against the deployed Plexus extension (the
-  project deliberately does not pin a Plexus SDK). Both functions are exercised
-  by `#[ignore]` integration tests gated on `TEST_DATABASE_URL`.
+- **Validation result (2026-12-26): mismatch.** Checked against the sibling
+  `tpt-keystone-db` source (`tpt-keystone/src/executor/graph_fn.rs`,
+  `storage/database/graph.rs`, `executor/plexus_tests.rs`). The SQL functions
+  this project calls do not exist there: `plexus.create_node_type`,
+  `plexus.create_edge_type`, `plexus.create_index`, and `plexus.create_edge`
+  (used by `tpt-soma-core` migrations 04, 05 and 07, and by
+  `simulacrum::storage::mirror_run_to_plexus`). Keystone's real Plexus API is:
+  - `CREATE INDEX ON <table> USING GRAPH (from_col) WITH (to = '<to_col>', type = '<rel_col>')`,
+    an adjacency index over an ordinary table;
+  - edges are rows in that table; node "types" are ordinary tables.
+  - Traversal is `graph_neighbors` / `graph_bfs` / `graph_shortest_path` /
+    `graph_pagerank` table functions. No keystone doc mentions the `plexus.*` names.
+- **Consequence:** on a Keystone build matching this source, the Phase 1, 2 and 4
+  migrations fail, and the mirror writes fail. The `#[ignore]` tests would catch
+  this if run against that build.
+- **Why not fixed here:** the migrations are already applied wherever they ran,
+  so editing them breaks sqlx checksums. The fix is a forward migration that
+  creates plain node/edge tables and `USING GRAPH` indexes, plus rewriting
+  `mirror_run_to_plexus` as an `INSERT`. That needs a decision on whether the
+  deployed Keystone image is newer than this checkout. Confirm with the Keystone
+  image before changing anything.
 
 ### 2.3 Phase 4 domain sub-modules: Oncology / Longevity & Aging /
 ###     Cardiovascular / autoimmune / infectious (Phase 4, ~202–204)

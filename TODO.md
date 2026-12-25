@@ -172,7 +172,7 @@ Focus: `tpt-soma-simulacrum`.
 
 ### Storage & schema
 - [x] Keystone schema for simulation run metadata, parameter sets, and calibration targets — `migrations/20240101000006_phase3_simulacrum.sql` (`simulation_runs`, `simulation_parameter_sets`, `calibration_targets`, `simulation_outputs`) + `storage.rs` insert helpers
-    - [x] Simulation outputs stored via Chronos (trajectories) and Plexus (which OSG edges/nodes a simulation touched) — relational `simulation_outputs` table + Chronos-style `simulation_series` mirror (`mirror_outputs_to_chronos`) + `cross_talk` edge creation via `mirror_run_to_plexus` (`tpt-soma-simulacrum`); Plexus `create_edge` signature validated against deployed Keystone Plexus — status + plan in `docs/adr/007-deferred-items-status.md` §2.2
+    - [x] Simulation outputs stored via Chronos (trajectories) and Plexus (which OSG edges/nodes a simulation touched) — relational `simulation_outputs` table + Chronos-style `simulation_series` mirror (`mirror_outputs_to_chronos`) + `cross_talk` edge creation via `mirror_run_to_plexus` (`tpt-soma-simulacrum`); **Plexus mismatch found (not validated):** `plexus.create_node_type` / `create_edge_type` / `create_index` / `create_edge` do not exist in `tpt-keystone-db`'s source. Keystone's Plexus is `CREATE INDEX ... USING GRAPH (from_col) WITH (to = '...', type = '...')` over ordinary tables. Migrations 04/05/07 and `mirror_run_to_plexus` need rewriting, which is a decision (see `docs/adr/007-deferred-items-status.md` §2.2)
 
 ### Security integration
 - [x] New data class: `simulation_output` — registered in `tpt-soma-capability` `seed_phase3()` + inserted into `data_class_registry` by migration 06; seeded in `main.rs`/`admin.rs`/`issue_token.rs`
