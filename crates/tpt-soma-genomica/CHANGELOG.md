@@ -2,14 +2,18 @@
 
 All notable changes to `tpt-soma-genomica` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## Initial development
+
 ### Added
 
-- `VariantAnnotation` and `VariantAnnotationStore`, keyed by variant ID.
-- `Harmonizer` for mapping variant keys to dbSNP rsIDs and gene symbols to HGNC IDs.
-- `Pipeline`, a named sequence of steps whose steps can be listed.
-- `VariantHarmonizationPipeline`, which runs harmonization over a sample's variants and, when given a database pool and sample ID, persists the results.
-- `PipelineError` for pipeline failures.
+- Variant harmonization pipeline with ordered steps and optional database backing. (2026-08-02)
+- `Harmonizer` with rsID and gene-symbol mappings, and `VariantAnnotationStore`. (2026-08-02)
+
+### Changed
+
+- Harmonization CSV helpers moved to `tpt-soma-harmonize`, with added coverage tests. (2026-08-03)
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

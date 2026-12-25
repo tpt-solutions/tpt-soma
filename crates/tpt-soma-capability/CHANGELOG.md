@@ -2,23 +2,19 @@
 
 All notable changes to `tpt-soma-capability` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## Initial development
+
 ### Added
 
-- `CapabilityToken` with subject, resource class, cohort scope, action, expiry, nonce, signature, and optional graph scope.
-- Ed25519 signing and verification (`CapabilityToken::sign`, `verify`, `is_expired`).
-- `SigningBackend` trait with `LocalSigningBackend` for development key files.
-- `KmsSigningBackend` trait and `KmsSigningBackendStub` placeholder for external key management.
-- Attenuation (`AttenuatedToken::derive_child`) that can narrow but never widen a parent token's scope, with HMAC-chained caveats.
-- `DataClassRegistry` with per-phase seeding (`seed_phase0`, `seed_phase2`, `seed_phase3`, `seed_phase4`).
-- `RevocationList` keyed by token nonce.
-- `tpt-soma-capability` binary with `gen-key`, `issue`, `list-classes`, and `revoke` subcommands.
-- Unit tests for forged signatures, expiry, attenuation scope, and revocation.
+- Graph-scope field on `CapabilityToken`, for organ-system graph queries. (2026-08-08)
+- Phase 3 and Phase 4 data-class seeding in `DataClassRegistry`. (2026-08-08)
+- Security tests for capability middleware. (2026-08-04)
+- Ed25519 signed `CapabilityToken`, HMAC-chained `AttenuatedToken`, `RevocationList`, `DataClassRegistry` and the `tpt-soma-capability` CLI. (2026-08-02)
 
-### Known limitations
+### Changed
 
-- The KMS backend is a stub. No external key-management provider is wired in yet.
-- Revocation state is held in memory by `RevocationList`. Persistence is handled by the caller.
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

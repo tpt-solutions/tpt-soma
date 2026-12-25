@@ -1,89 +1,63 @@
 # tpt-soma-core
 
-The Keystone data-access layer for `tpt-soma`: Postgres connection pooling, versioned SQL migrations, query helpers (including Plexus graph queries), an object-store client for MinIO and S3, and the differential-privacy foundation that every aggregate export must pass through.
+Keystone connection pooling, SQL migrations, query helpers, and the differential-privacy foundation.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
+`tpt-soma-core` is the shared base layer. Every other domain crate depends on it for the Postgres pool, the schema migrations, typed query helpers, object storage, the differential-privacy engine, and the federated result envelope. It holds no domain logic of its own.
 
-Pre-release (`0.1.0`, not yet published). See [CHANGELOG.md](CHANGELOG.md).
+## Features
 
-## Overview
+- **Connection pool** (`connection`): `create_pool` builds the shared `PgPool` against Keystone Postgres, and `run_migrations` applies the schema. Errors are reported as `CoreError`.
+- **Migrations** (`migrations`): versioned SQL under `migrations/`, applied in order. The ten migrations cover the audit ledger, the Phase 1 schema (subjects, samples, variants, expression), scRNA UMAP, the Plexus graph, Phase 2 organ-function and Chronos tables, Phase 3 simulation, Phase 4 organ-system graph, simulation-to-Chronos mirroring, device state, and clinical trial results.
+- **Query helpers** (`query`): typed reads such as `get_cgm_readings_by_subject`, `get_clinical_observations_by_subject_and_loinc`, `get_variants_by_sample`, `get_expression_by_gene`, `get_umap_by_cluster`, `get_cohort_samples`, `join_variant_expression`, `get_cross_phase_subject_summary`, and graph traversal with `graph_neighbors` and `graph_bfs`.
+- **Record types**: `CgmReadingRecord`, `ClinicalObservationRecord`, `VariantRecord`, `ExpressionRecord`, `UmapRecord`, `OrganImagingRecord`, `SampleRecord`, `VariantExpressionJoin` and others.
+- **Object storage** (`store`): `ObjectStoreClient` uploads raw files to MinIO or S3-compatible storage. `upload_with_checksum` checks the MD5 of the bytes against the checksum supplied with the upload. `upload_to_quarantine` stores input that failed to parse in a separate `<bucket>-quarantine` bucket. `ObjectStoreClient::from_env` reads `MINIO_*` variables.
+- **Differential privacy** (`dp`): the Laplace mechanism (`laplace_noise`, `noisy_count`), per-cohort epsilon budgets (`spend_budget`, `remaining_budget`, `BudgetError`), and `DifferentialPrivacyService`, which pairs the budget with an audit hook (`BudgetAuditHook`). Exports are produced by `cohort_aggregate_export` and `cross_domain_aggregate_export`, which spend budget before releasing a value.
+- **Federated envelopes** (`federated`): `FederatedResultEnvelope` returns results from a site with an HMAC over the payload (`sign_envelope`, `verify_envelope`). Payload encryption is the site's responsibility, as recorded in [ADR 007](../../docs/adr/007-deferred-items-status.md). `prove_ledger_consistency` builds a `LedgerConsistencyProof`, and `verify_ledger_consistency` checks one.
+- **Test helpers** (`test_helpers`): `test_pool` gives tests a Postgres pool from `DATABASE_URL`.
 
-`tpt-soma` stores all relational, graph, and time-series state in the sibling `tpt-keystone-db` project, reached over the standard Postgres wire protocol with `sqlx`. Large raw files such as omics data and imaging live in S3-compatible object storage and are referenced by URI.
+## Differential privacy in practice
 
-This crate is the shared foundation the domain crates build on. It does not contain domain logic.
+Aggregate routes in [`tpt-soma-api`](../tpt-soma-api/README.md) call the DP service rather than querying counts directly. The cohort's epsilon budget is set by `DP_EPSILON`. Once a cohort has spent its budget, further releases for that cohort fail with `BudgetError`. Each spend is recorded through the audit hook, so the budget history can be reconstructed from the ledger.
 
-## Modules
+## Configuration
 
-| Module | Purpose |
-|--------|---------|
-| `connection` | Pool creation (`create_pool`), migration runner (`run_migrations`), and `CoreError`. |
-| `migrations` | Migration helpers. Migrations themselves are plain SQL in `migrations/`. |
-| `query` | Query helpers for standard SQL and Plexus graph traversal (`graph_neighbors`, `graph_bfs`, `plex_match`). |
-| `store` | `ObjectStoreClient`, a MinIO/S3 wrapper that verifies checksums on write. |
-| `dp` | Differential privacy: the Laplace mechanism, per-cohort epsilon budgets, and the export paths that consume them. |
-| `federated` | Signed result envelopes and ledger-consistency proofs for federated results. |
-| `test_helpers` | `test_pool()` for tests that need a database. |
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `MINIO_ENDPOINT`, `MINIO_BUCKET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Object store (defaults point at a local MinIO) |
 
-## Differential privacy
+## Crate layout
 
-Counts and sums leave the platform only through `DifferentialPrivacyService`:
+| Module | Responsibility |
+|---|---|
+| `connection` | `PgPool`, `create_pool`, `run_migrations`, `CoreError` |
+| `migrations` | Migration runner for the bundled SQL |
+| `query` | Typed read helpers and graph traversal |
+| `store` | `ObjectStoreClient`, checksummed and quarantined uploads |
+| `dp` | Laplace mechanism, budgets, `DifferentialPrivacyService` |
+| `federated` | Result envelopes and ledger consistency proofs |
+| `test_helpers` | `test_pool` for integration tests |
 
-- `noisy_count` adds Laplace noise calibrated to the query's sensitivity and the configured epsilon.
-- `spend_budget` debits a cohort's epsilon budget and fails with `BudgetError` when the budget is exhausted.
-- `cohort_aggregate_export` is the single-cohort export path.
-- `cross_domain_aggregate_export` releases one count that combines several data classes for the same cohort, and spends the cohort's budget once.
-- An optional `BudgetAuditHook` records each spend in the audit ledger.
+## Running the tests
 
-```rust
-use tpt_soma_core::DifferentialPrivacy;
-
-let dp = DifferentialPrivacy::new(1.0);
-let released = dp.noisy_count(42, 1.0);
-println!("released count: {released:.2}");
-```
-
-## Migrations
-
-Migrations are applied in filename order:
-
-| Migration | Adds |
-|-----------|------|
-| `20240101000001_init_audit.sql` | Audit ledger table |
-| `20240101000002_init_phase1_schema.sql` | Phase 1 genomic and sample schema |
-| `20240101000003_scrna_umap.sql` | Single-cell expression and UMAP coordinates |
-| `20240101000004_plexus_graph_schema.sql` | Plexus graph schema |
-| `20240101000005_phase2_organon_chronos.sql` | Clinical observations and CGM readings |
-| `20240101000006_phase3_simulacrum.sql` | Simulation runs, parameters, and outputs |
-| `20240101000007_phase4_osg.sql` | Ontological Soma Graph tables |
-| `20240101000008_simulation_chronos_mirror.sql` | Mirroring of simulation outputs into Chronos |
-| `20240101000009_clinica_adverse_events.sql` | Clinical adverse-event table |
-
-## Usage
-
-```rust
-use tpt_soma_core::{create_pool, run_migrations};
-
-async fn setup(url: &str) -> Result<(), tpt_soma_core::CoreError> {
-    let pool = create_pool(url).await?;
-    run_migrations(&pool).await?;
-    Ok(())
-}
-```
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-core
 ```
 
-- `tests/dp_tests.rs` checks noise statistics and budget exhaustion.
-- `tests/cross_phase_test.rs` checks data that spans phases.
-- `tests/load_test.rs` is a load test and is slower than the others.
+`tests/dp_tests.rs` covers budget exhaustion and noise behavior. `tests/cross_phase_test.rs` and `tests/load_test.rs` need a running Postgres. The DP module targets 90%+ coverage and the crate targets 70% (see [coverage targets](../../docs/testing/coverage-targets.md)).
 
-Database-backed tests need a running Keystone instance.
+## Related crates
+
+- [`tpt-soma-audit`](../tpt-soma-audit/README.md): the ledger that the budget hook writes to
+- [`tpt-soma-ingest`](../tpt-soma-ingest/README.md): uploads through the object store
+- Every other domain crate builds on these types
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

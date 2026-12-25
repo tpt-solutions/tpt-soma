@@ -1,88 +1,66 @@
 # tpt-soma-capability
 
-A custom Ed25519-signed capability-token cryptosystem for `tpt-soma`. Tokens grant a named subject access to one data class, within specific cohorts, for one action, until an expiry time.
+Custom Ed25519-signed capability-token cryptosystem (capability-based access control).
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
-
-Pre-release (`0.1.0`, not yet published). See [CHANGELOG.md](CHANGELOG.md).
-
-## Overview
-
-A researcher cannot query a patient's genomic data unless they hold a cryptographically verified token for that cohort and data class. This crate defines what a token is, how it is signed and verified, how it can be narrowed, and how it can be revoked.
-
-The design is recorded in `docs/adr/002-custom-capability-tokens.md` at the repository root.
-
-## Token contents
-
-A `CapabilityToken` carries:
-
-| Field | Meaning |
-|-------|---------|
-| `subject` | The researcher or service the token was issued to |
-| `resource_class` | The data class, for example `genomic_variant` or `phi_demographic` |
-| `cohort_scope` | The cohorts the token covers |
-| `action` | The permitted action, for example `read`, `export`, or `admin` |
-| `expiry` | Expiry as a Unix timestamp |
-| `nonce` | Random value used for revocation |
-| `signature` | Ed25519 signature over the payload |
-| `graph_scope` | Optional list of OSG node or edge IDs the token may traverse |
+`tpt-soma-capability` is the single authorization primitive for the platform. A researcher must present an unforgeable, signed token that names a data class, a cohort scope and an action before any query runs. Tokens can be narrowed by the holder without the root key, and revoked by nonce.
 
 ## Features
 
-- **Signing and verification.** `CapabilityToken::sign` signs with any `SigningBackend`. `verify` checks the signature against a verifying key. `is_expired` checks the expiry.
-- **Attenuation.** `AttenuatedToken::derive_child` produces a child token with a narrower scope. A child can never exceed its parent's scope. HMAC-chained caveats bind each step.
-- **Data-class registry.** `DataClassRegistry` holds the extensible taxonomy of data classes. It is seeded per phase with `seed_phase0`, `seed_phase2`, `seed_phase3`, and `seed_phase4`, and mirrored into the `data_class_registry` table by migration.
-- **Revocation.** `RevocationList` keys revoked tokens by nonce. It is checked by the API's capability middleware.
-- **Key backends.** `LocalSigningBackend` uses a local key file, suitable for development. `KmsSigningBackend` is a trait for external key management (AWS KMS, Vault, Azure Key Vault, HSMs). `KmsSigningBackendStub` is a placeholder until a provider is chosen.
+- **Signed tokens** (`CapabilityToken`): an Ed25519 signature over `subject`, `resource_class`, `cohort_scope`, `action`, `expiry`, `nonce` and an optional `graph_scope`. `sign` and `verify` / `verify_signature` check it.
+- **Attenuation** (`attenuation`): `derive_child` produces a narrower `AttenuatedToken` by adding HMAC-chained caveats. The holder can shrink scope without contacting the signer. A child cannot widen its parent, and the HMAC chain makes that check fail closed (`AttenuationError`).
+- **Revocation** (`revocation`): `RevocationList` keys revoked tokens by nonce. Short expiry is the second line of defence.
+- **Data-class registry** (`registry`): `DataClassRegistry` holds `DataClass` entries. Each class has a `Sensitivity` (`Public`, `Internal`, `Confidential` or `Restricted`). `seed_phase0` through `seed_phase4` register the classes each platform phase introduced.
+- **Signing backends** (`signing`): the `SigningBackend` trait keeps the root key behind an interface. `LocalSigningBackend` loads a key from disk for development. `KmsSigningBackend` is the trait for production KMS or HSM signing, and `KmsSigningBackendStub` is a placeholder whose `sign` returns an error.
+- **CLI** (`tpt-soma-capability`): `gen-key`, `issue` and `revoke` for operator token management.
 
-## Usage
+## Token lifecycle
 
-```rust
-use tpt_soma_capability::{CapabilityToken, LocalSigningBackend};
+1. **Generate a root key.** `tpt-soma-capability gen-key` writes an Ed25519 key. Development keys default to `./dev-keys`.
+2. **Issue.** `issue` signs a token for a subject, resource class, cohort scope, action and lifetime (default 3600 seconds).
+3. **Attenuate** (optional). The holder derives a child token with a narrower scope.
+4. **Verify** on every request. The API checks the signature, expiry, scope and revocation list.
+5. **Revoke** by nonce if a token must stop working before it expires.
 
-let backend = LocalSigningBackend::generate();
-let verifying_key = backend.verifying_key();
+The API loads the root key through `load_signing_key`, so production deployments supply the path via `CAPABILITY_ROOT_KEY_PATH`.
 
-let token = CapabilityToken {
-    subject: "researcher-1".into(),
-    resource_class: "genomic_variant".into(),
-    cohort_scope: vec!["cohort-a".into()],
-    action: "read".into(),
-    expiry: u64::MAX,
-    nonce: vec![0u8; 32],
-    signature: Vec::new(),
-    graph_scope: None,
-};
+## Scope and limits
 
-let signed = CapabilityToken::sign(&backend, token);
-assert!(signed.verify(&verifying_key));
-```
+- The **action** field is a string, typically `read`, `export` or `admin`. The sandbox gate treats `admin` as allowing any action, so issue admin tokens sparingly.
+- Only `LocalSigningBackend` is implemented. Production should not hold the root key on disk until the KMS backend is written. Track this under the KMS item in [ADR 007](../../docs/adr/007-deferred-items-status.md).
+- Tokens carry no encryption. Do not put secrets in the subject or cohort fields.
 
-## Command-line tool
+See [ADR 002](../../docs/adr/002-custom-capability-tokens.md) for the design rationale.
 
-The `tpt-soma-capability` binary (`src/bin/issue_token.rs`) provides:
+## Crate layout
 
-- `gen-key`: generate a signing key file for development.
-- `issue`: issue a token for a named researcher, cohort, and data class.
-- `list-classes`: list the registered data classes.
-- `revoke`: add a token's nonce to the revocation list.
+| Module | Responsibility |
+|---|---|
+| `token` | `CapabilityToken`, signing and verification |
+| `attenuation` | `AttenuatedToken`, `derive_child`, `AttenuationError` |
+| `revocation` | `RevocationList` |
+| `registry` | `DataClassRegistry`, `DataClass`, `Sensitivity`, phase seeding |
+| `signing` | `SigningBackend`, `LocalSigningBackend`, `KmsSigningBackend`, `KmsSigningBackendStub`, `SigningError` |
 
-## Security notes
+## Running the tests
 
-- Forged signatures and expired tokens are rejected. Both are covered by unit tests.
-- Attenuation cannot widen scope. Tests verify that an attenuated token cannot exceed its parent.
-- Signing keys must not be committed. Use a KMS or HSM backend in any non-development deployment.
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-capability
 ```
 
-`tests/token_tests.rs` covers issuance, verification, expiry, attenuation, and revocation.
+`tests/token_tests.rs` covers forged signatures, expired tokens, attenuation that tries to widen scope, and revocation. This is security-critical code with an 85% coverage floor (see [coverage targets](../../docs/testing/coverage-targets.md)).
+
+## Related crates
+
+- [`tpt-soma-api`](../tpt-soma-api/README.md): enforces tokens on every route
+- [`tpt-soma-audit`](../tpt-soma-audit/README.md): records each decision
+- [`tpt-soma-sandbox`](../tpt-soma-sandbox/README.md): gates researcher compute with the same tokens
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

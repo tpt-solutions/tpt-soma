@@ -1,58 +1,45 @@
 # tpt-soma-genomica
 
-Molecular-scale genomic support for `tpt-soma`: variant annotation, identifier harmonization (dbSNP rsIDs and HGNC gene symbols), and a variant-harmonization pipeline that writes to the database.
+Genomic variant annotation and harmonization.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
-
-Pre-release (`0.1.0`, not yet published). Annotation is currently driven by in-memory mapping tables. See [CHANGELOG.md](CHANGELOG.md).
-
-## Overview
-
-Genomica is the molecular scale of the platform: the code and chemistry of the body, starting with variants and genes. This crate takes variants from a sample, attaches annotations, and maps their identifiers to standard ontologies so that results from different sources can be compared.
-
-Variant files are parsed by [`tpt-soma-ingest`](../tpt-soma-ingest). Ontology mapping rules live in [`tpt-soma-harmonize`](../tpt-soma-harmonize).
-
-## Modules
-
-| Module | Purpose |
-|--------|---------|
-| `annotation` | `VariantAnnotation`, `VariantAnnotationStore`, and `Harmonizer`. |
-| `pipeline` | `Pipeline`, a named sequence of steps, and `VariantHarmonizationPipeline`, which runs harmonization and optionally writes to the database. |
+`tpt-soma-genomica` takes variants and genes from ingestion and gives them a stable, shared identity: an rsID or genomic coordinate is annotated with its gene, and gene symbols are harmonized to HGNC identifiers. The output is stored so that variant queries and variant-to-expression joins use the same names everywhere.
 
 ## Features
 
-- **Annotation store.** `VariantAnnotationStore` holds annotations keyed by variant ID, with `annotate`, `get`, `len`, and `is_empty`.
-- **Identifier harmonization.** `Harmonizer` maps a variant key to a dbSNP rsID (`add_rsid_mapping`, `harmonize_variant`) and a gene symbol to an HGNC ID (`add_gene_mapping`, `harmonize_gene`).
-- **Pipeline.** `VariantHarmonizationPipeline::run` applies the harmonization steps to a sample's variants. `with_database` attaches a Postgres pool and sample ID so results are persisted.
-- **Step listing.** Each pipeline exposes its ordered steps through `steps()`, which is useful for recording what was run.
+- **Variant annotation** (`annotation`): `VariantAnnotation` is the annotation record for one variant. `VariantAnnotationStore` holds them, and `annotate` adds one for a variant ID.
+- **Harmonizer** (`Harmonizer`): maps raw variant and gene identifiers to canonical ones. `harmonize_variant` resolves an rsID or coordinate, and `harmonize_gene` resolves a symbol. Mappings are added with `add_rsid_mapping` and `add_gene_mapping`.
+- **Pipeline** (`pipeline`): `VariantHarmonizationPipeline` runs an ordered list of steps (`add_step`, `steps`) over a batch of variants. `run` executes the pipeline, and `PipelineError` reports the step that failed.
+- **Database backing**: `VariantHarmonizationPipeline::with_database` attaches a Postgres pool and a sample ID, so pipeline results are written to the database. The harmonizer's mappings are held in memory.
 
-## Usage
+Mappings resolve deterministically. A variant with no mapping is left unresolved rather than guessed. [`tpt-soma-harmonize`](../tpt-soma-harmonize/README.md) holds the review queue for such cases.
 
-```rust
-use tpt_soma_genomica::Harmonizer;
+## Crate layout
 
-fn lookup() {
-    let mut h = Harmonizer::new();
-    h.add_rsid_mapping("chr1:12345:A:G".into(), "rs123456".into());
-    h.add_gene_mapping("BRCA1".into(), "HGNC:1100".into());
+| Module | Responsibility |
+|---|---|
+| `annotation` | `Harmonizer`, `VariantAnnotation`, `VariantAnnotationStore` |
+| `pipeline` | `Pipeline`, `VariantHarmonizationPipeline`, `PipelineError`, `run` |
 
-    assert_eq!(h.harmonize_variant("chr1:12345:A:G").as_deref(), Some("rs123456"));
-    assert_eq!(h.harmonize_gene("BRCA1").as_deref(), Some("HGNC:1100"));
-}
-```
+## Running the tests
 
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-genomica
 ```
 
-## Dependencies on other crates
+The coverage floor is 60% (see [coverage targets](../../docs/testing/coverage-targets.md)).
 
-`tpt-soma-core` (database access), `tpt-soma-capability` and `tpt-soma-audit` (access control and audit), `tpt-soma-ingest` (VCF parsing), and `tpt-soma-harmonize` (ontology mapping).
+## Related crates
+
+- [`tpt-soma-harmonize`](../tpt-soma-harmonize/README.md): the mapping tables and review queue behind unresolved identifiers
+- [`tpt-soma-ingest`](../tpt-soma-ingest/README.md): parses the VCF files this crate annotates
+- [`tpt-soma-cytos`](../tpt-soma-cytos/README.md): joins variants to expression
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

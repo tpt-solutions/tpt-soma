@@ -2,22 +2,19 @@
 
 All notable changes to `tpt-soma-chronos` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## Initial development
+
 ### Added
 
-- CGM parsers for Dexcom (CSV and stream) and FreeStyle Libre (CSV and stream), with `CgmSource` identifying the device family.
-- `validate_cgm_readings` and `sort_readings`.
-- `resample_time_series` with configurable `ResampleConfig` and `InterpolationMethod`.
-- `fill_gaps` with `GapFillMethod`, and `rolling_statistics` with `RollingStat`.
-- `calculate_glycemic_variability` with time-in-range, time-above-range, and time-below-range metrics.
-- `OrganFunctionTrajectory` with `analyze_trajectory` and `compare_trajectories`, including `Anomaly` detection with `AnomalySeverity`.
-- `analyze_rhythms` for circadian and ultradian structure, returning `RhythmAnalysis`.
-- Storage helpers `insert_cgm_reading` and `insert_cgm_readings`.
-- Golden-file tests for parser and analysis output.
+- Dexcom and FreeStyle Libre CGM parsers for both CSV files and byte streams. (2026-08-04)
+- Golden-file tests for CGM parsing, resampling and variability. (2026-08-04)
+- CGM and organ-function trajectory storage layers, with `DATA_CLASS_CGM_CONTINUOUS` and `DATA_CLASS_ORGAN_FUNCTION_TRAJECTORY`. (2026-08-03)
+- Resampling, gap filling, rolling statistics, glycemic variability and trajectory analysis. (2026-08-02)
 
-### Known limitations
+### Changed
 
-- Trajectory analysis reports rates of change and comparisons. Disease-progression prediction is not yet implemented.
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

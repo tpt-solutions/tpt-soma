@@ -1,77 +1,62 @@
 # tpt-soma-simulacrum
 
-The computational-physiology core of `tpt-soma`: an ODE and PDE solver framework, pharmacokinetic and pharmacodynamic (PK/PD) models, a cross-talk solver for the Ontological Soma Graph, and digital-twin calibration by gradient descent.
+ODE/PDE solver, PK/PD models, digital-twin calibration, and OSG cross-talk solver.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
+`tpt-soma-simulacrum` is the computational core. It integrates ordinary differential equations (ODEs) and a one-dimensional diffusion PDE, runs pharmacokinetic and pharmacodynamic (PK/PD) models, fits model parameters to observed baselines, and solves cross-talk between organ systems in the organ-system graph (OSG). Simulation results are stored as data classes and can be mirrored into Chronos for time-series queries.
 
-Pre-release (`0.1.0`, not yet published). The solvers use floating-point arithmetic. Exact or rational arithmetic is planned only for audit-sensitive flux calculations and is not yet implemented. See [CHANGELOG.md](CHANGELOG.md).
+## Features
 
-## Overview
+- **ODE solvers** (`solver`): fixed-step `euler_step` and `rk4_step`, and `integrate` for a full trajectory. The `OdeSystem` trait defines the right-hand side. `ParametricOde` adds a parameter vector, which is what calibration uses.
+- **PDE solver**: `solve_1d_diffusion` steps a one-dimensional diffusion equation on a grid.
+- **PK/PD models** (`pkpd`): `OralOneCompartment` for oral absorption and elimination, and `InsulinGlucose` for the insulin-glucose feedback system. `simulate` and `simulate_parametric` run them.
+- **Digital-twin calibration** (`calibration`): `calibrate` fits parameters by gradient descent, with finite-difference gradients, against `CalibrationTarget` values. `sse` gives the sum-of-squares error being minimized, and `ParameterSet` records the result.
+- **OSG cross-talk** (`crosstalk`): `OsTopology` describes organ-system nodes (`OsNode`, `OsKind`) and edges (`OsEdge`, with an `EdgeCoupling`). `CrossTalkSystem` integrates the coupled system, `build_from_topology` constructs it, and `build_adipose_igf1_breast` builds the reference adipose-IGF1-breast topology. `run_systemic_query` answers a `SystemicQuery`.
+- **Storage** (`storage`): `insert_simulation_run`, `insert_simulation_output`, `insert_parameter_set`, `insert_calibration_target`, and `get_simulation_outputs` persist and read results. `mirror_outputs_to_chronos` and `mirror_run_to_plexus` copy results into the time-series and graph tables.
 
-Simulacrum builds mathematically explicit models of physiology and fits them to data. It covers:
+## Numerical approach
 
-- **Solvers:** explicit Euler and classical Runge-Kutta 4 for user-defined ODE systems, and a 1D diffusion solver for PDEs.
-- **PK/PD models:** oral one-compartment pharmacokinetics, and an insulin-glucose pharmacodynamic model.
-- **Cross-talk:** a graph of organ or tissue nodes coupled by edges, so one node's state can influence another's. The `build_adipose_igf1_breast` helper builds the example system from the system design: adipose insulin sensitivity affecting circulating IGF-1 and breast tissue proliferation.
-- **Calibration:** fits parameters to target observations by minimizing the sum of squared errors.
+The general solver uses floating point. This is the descoping decision recorded in the crate docs: exact or rational arithmetic is reserved for audit-sensitive flux calculations and is not yet implemented. Step sizes and tolerances are set by the caller, so check convergence (for example by halving the step) before trusting a result.
 
-## Modules
+## Data classes
 
-| Module | Purpose |
-|--------|---------|
-| `solver` | `OdeSystem` trait, `euler_step`, `rk4_step`, `integrate`, and `solve_1d_diffusion`. |
-| `pkpd` | `OralOneCompartment` and `InsulinGlucose` models. |
-| `crosstalk` | `CrossTalkSystem`, `OsNode`, and `OsEdge`, and `build_adipose_igf1_breast`. |
-| `calibration` | `ParametricOde`, `simulate_parametric`, `sse`, and `calibrate`. |
-| `storage` | Writes simulation runs, parameter sets, calibration targets, and outputs to the database, and mirrors outputs into Chronos and Plexus. |
+| Constant | Value | Use |
+|---|---|---|
+| `DATA_CLASS_SIMULATION_OUTPUT` | `simulation_output` | Simulation outputs and systemic query results |
 
-## Usage
+Simulation outputs are released through the same differential-privacy path as other aggregates when they are shared across a cohort, as described in [`tpt-soma-core`](../tpt-soma-core/README.md).
 
-Integrate an oral one-compartment PK model:
+## Crate layout
 
-```rust
-use tpt_soma_simulacrum::pkpd::OralOneCompartment;
+| Module | Responsibility |
+|---|---|
+| `solver` | `OdeSystem`, `ParametricOde`, Euler and RK4 steps, `integrate`, the 1D diffusion solver |
+| `pkpd` | PK/PD models and their simulation functions |
+| `calibration` | `CalibrationTarget`, `ParameterSet`, `calibrate`, `sse` |
+| `crosstalk` | OSG topology, `CrossTalkSystem`, reference topology builder, systemic queries |
+| `storage` | Postgres persistence for runs, outputs and parameters |
+| `error` | `SimulacrumError`, `Result` |
 
-fn main() -> Result<(), tpt_soma_simulacrum::SimulacrumError> {
-    // ka = absorption rate, ke = elimination rate, v = volume of distribution
-    let model = OralOneCompartment::new(1.2, 0.15, 40.0)?;
-    let curve = model.simulate(500.0, 0.0, 0.05, 480);
-    let (t_end, c_end) = curve.last().copied().unwrap_or((0.0, 0.0));
-    println!("t = {t_end:.1} h, concentration = {c_end:.3}");
-    Ok(())
-}
-```
+## Running the tests
 
-Writing a custom system means implementing `OdeSystem` and calling `integrate` with a step function such as `rk4_step`.
-
-## Calibration
-
-`calibrate` takes a `ParametricOde` system, initial state and time step, observed series, and initial parameter guesses, and fits the parameters by gradient descent so the simulated series matches the observations. The `sse` function measures the mismatch being minimized, and `simulate_parametric` is the forward model the fit compares against.
-
-Gradient descent finds a local minimum, so start values matter. Check the fitted parameters against the data before using them.
-
-## Persistence and mirroring
-
-- `insert_simulation_run`, `insert_parameter_set`, `insert_calibration_target`, and `insert_simulation_output` record each run.
-- `get_simulation_outputs` reads them back.
-- `mirror_outputs_to_chronos` copies outputs into the time-series store, so simulated trajectories can be queried alongside observed ones.
-- `mirror_run_to_plexus` mirrors a run into the Plexus graph store.
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-simulacrum
 ```
 
-- `tests/systemic_e2e.rs` runs the cross-talk system end to end.
-- Unit tests cover solver convergence and the PK/PD models.
+`tests/systemic_query.rs` checks the cross-talk solver end to end.
 
-## Dependencies on other crates
+## Related crates
 
-`tpt-soma-core`, `tpt-soma-capability`, and `tpt-soma-audit`.
+- [`tpt-soma-chronos`](../tpt-soma-chronos/README.md): receives mirrored simulation time series
+- [`tpt-soma-pathos`](../tpt-soma-pathos/README.md): disease models that can be fitted here
+- [`tpt-soma-organon`](../tpt-soma-organon/README.md): the organ-system graph and cascade model
+- [`tpt-soma-api`](../tpt-soma-api/README.md): exposes `simulate` and systemic query routes
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

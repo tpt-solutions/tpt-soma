@@ -1,87 +1,83 @@
 # tpt-soma-clinica
 
-Clinical research tooling for `tpt-soma`: trial design and eligibility, adverse-event handling, cohort discovery, biomarker association, real-world-evidence survival analysis, and a small statistics toolkit.
+Clinical trial design and management, cohort discovery, and biomarker discovery/validation statistics.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
-
-Pre-release (`0.1.0`, not yet published). This is an initial slice of the Phase 4 clinical scope, with the statistics and rules tested in isolation. See [CHANGELOG.md](CHANGELOG.md).
-
-## Overview
-
-Clinica is where `tpt-soma` supports clinical study work: deciding who is eligible for a trial, tracking enrollment, reporting adverse events on time, finding biomarkers that separate cases from controls, and estimating survival from observational data.
-
-The statistics are implemented directly, without an external numerics dependency, so each function's behavior is visible and tested.
-
-## Modules
-
-| Module | Purpose |
-|--------|---------|
-| `stats` | Descriptive statistics, Welch's t-test, Pearson correlation, the normal CDF and quantile, and the chi-squared survival function. |
-| `biomarker` | Point-biserial correlation and biomarker association for case/control data. |
-| `cohort` | Cohort discovery: `BiomarkerCohortFilter` builds a parameterized SQL query over clinical observations, and `discover_cohort` runs it. |
-| `trial` | Eligibility criteria and evaluation, recruitment funnels, arm validation, two-group sample-size estimation, and adverse-event validation and summaries. |
-| `rwe` | Real-world evidence: Kaplan-Meier survival curves, median survival, the log-rank test, and incidence rates with confidence intervals. |
-| `storage` | Writes trial cohorts, biomarker results, and adverse events to the Keystone database. |
+`tpt-soma-clinica` supports the clinical side of research on the platform. It screens subjects against trial eligibility criteria, enrolls them up to a target, records adverse events and summarizes them, finds cohorts from clinical observations, and tests candidate biomarkers against outcomes. The statistics are implemented here rather than pulled in from a large numerical library, so the formulas are short enough to read and check.
 
 ## Features
 
-### Trial design and eligibility
+### Statistics (`stats`)
 
-- `EligibilityCriteria` combines `Rule` clauses over `Param` values from a `SubjectProfile`.
-- `evaluate_eligibility` returns an `EligibilityResult` for one subject.
-- `recruitment_funnel` summarizes screened, eligible, and enrolled counts as a `RecruitmentFunnel`, with eligibility and enrollment rates.
-- `sample_size_two_means` estimates the per-arm sample size for comparing two means.
-- `validate_arms` checks trial arm definitions.
+- `mean` and `sample_variance`
+- `welch_t_test` for two groups with unequal variance
+- `pearson_r` for linear correlation
+- `point_biserial_correlation` for a continuous measure against a binary group
 
-### Adverse events
+### Trials (`trial`)
 
-- `AdverseEvent` records are checked by `validate_adverse_event`.
-- `is_sae_report_timely` tests whether a serious adverse event was reported within its window.
-- `summarize_adverse_events` produces `ArmAeSummary` counts per arm, using `AeOutcome`.
+- **Eligibility:** `Criterion` describes an inclusion or exclusion rule over a subject feature (`SubjectFeatures`). An inclusion criterion fails when the value is missing, and an exclusion criterion does not trigger on a missing value. `evaluate_eligibility` returns an `EligibilityResult`, which lists the failed criteria.
+- **Screening and recruitment:** `screen_and_recruit` enrolls the first eligible subjects up to a target and returns a `RecruitmentReport`. `screen_and_persist` does the same and writes the decisions to Postgres.
+- **Adverse events:** `AdverseEvent` records a term, a CTCAE-style grade from 1 to 5, and whether it was serious. `summarize_adverse_events` returns an `AeSummary` with counts by grade, grade 3 or higher, serious events and subjects affected. Grades outside 1 to 5 are rejected.
 
-### Biomarkers and cohorts
+### Cohorts (`cohort`)
 
-- `associate_biomarker` tests a biomarker against a case/control split and returns a `BiomarkerResult`.
-- `build_cohort_query` returns the SQL text and bound parameters for a `BiomarkerCohortFilter`. Values are bound, never interpolated.
+- `build_cohort_query` turns a `BiomarkerCohortFilter` into a query over clinical observations.
+- `discover_cohort` runs it and returns the matching subjects.
+- `insert_clinical_trial_cohort` stores a cohort against a trial.
 
-### Survival and incidence
+### Biomarkers (`biomarker`)
 
-- `kaplan_meier` produces `KmPoint` values from `(time, event)` observations.
-- `log_rank_test` compares two groups and returns the statistic and p-value.
-- `incidence_rate` returns the rate per unit of person-time with its interval.
+- `associate_biomarker` compares a candidate marker between two groups with Welch's t-test and returns a `BiomarkerResult` with the test statistic, p-value and effect size.
+- `record_biomarker` stores the result in the `biomarker_discovery` class.
 
-## Usage
+### Storage (`storage`)
 
-```rust
-use tpt_soma_clinica::rwe::{kaplan_meier, log_rank_test, median_survival};
+Persistence for trial protocols, trial criteria, screening decisions, adverse events and biomarker results. Tables are created by migration 10 in [`tpt-soma-core`](../tpt-soma-core/README.md), which covers the clinical trial results schema. Adverse-event summaries are read back with `load_ae_summary`.
 
-fn survival(arm_a: &[(f64, bool)], arm_b: &[(f64, bool)]) -> Result<(), Box<dyn std::error::Error>> {
-    let curve = kaplan_meier(arm_a)?;
-    println!("median survival: {:?}", median_survival(&curve));
-    let (statistic, p_value) = log_rank_test(arm_a, arm_b)?;
-    println!("log-rank: {statistic:.3}, p = {p_value:.4}");
-    Ok(())
-}
-```
+## Data classes
 
-## Data classes and storage
+Trial outputs use the `clinical_trial` class and biomarker outputs use `biomarker_discovery`. Their constants (`DATA_CLASS_CLINICAL_TRIAL`, `DATA_CLASS_BIOMARKER`) are defined in [`tpt-soma-pathos`](../tpt-soma-pathos/README.md). The trial routes in [`tpt-soma-api`](../tpt-soma-api/README.md) apply the same capability and audit checks as the rest of the platform.
 
-Migration `20240101000009_clinica_adverse_events.sql` in `tpt-soma-core` creates the adverse-event table. Biomarker results are recorded to the `biomarker_discovery` table.
+## Errors
 
-## Testing
+`ClinicaError` covers invalid input (for example a grade out of range), statistics errors (`Stats`), database errors and core errors. `Result` is the crate's alias for it.
 
-```bash
+## Crate layout
+
+| Module | Responsibility |
+|---|---|
+| `stats` | Descriptive and inferential statistics |
+| `trial` | Eligibility, screening, recruitment and adverse events |
+| `cohort` | Cohort query building and discovery |
+| `biomarker` | Biomarker association and recording |
+| `storage` | Postgres persistence |
+| `error` | `ClinicaError`, `Result` |
+
+## Running the tests
+
+```sh
 cargo test -p tpt-soma-clinica
 ```
 
-Tests cover the statistical functions, eligibility evaluation, adverse-event timeliness and validation, and the cohort query builder.
+Most trial and statistics logic is pure and tested without a database. Persistence needs a running database.
 
-## Dependencies on other crates
+## Status
 
-`tpt-soma-core` for database access.
+This crate is under active development. Trial persistence, the adverse-event endpoints and the screening API are recent. Check [`TODO.md`](../../TODO.md) for the open items before relying on a path in production.
+
+## Related crates
+
+- [`tpt-soma-organon`](../tpt-soma-organon/README.md): the clinical observations that cohorts are built from
+- [`tpt-soma-harmonize`](../tpt-soma-harmonize/README.md): codes used in eligibility criteria
+- [`tpt-soma-pathos`](../tpt-soma-pathos/README.md): models that biomarker candidates can come from
+- [`tpt-soma-audit`](../tpt-soma-audit/README.md): records each trial and cohort access
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

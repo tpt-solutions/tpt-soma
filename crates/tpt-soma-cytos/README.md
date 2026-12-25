@@ -1,60 +1,56 @@
 # tpt-soma-cytos
 
-Single-cell RNA-seq support for `tpt-soma`: orchestration of Scanpy preprocessing and clustering, ingestion of cluster labels and expression matrices into storage, and the cellular and tissue scale of the platform.
+Single-cell RNA-seq (10x/AnnData) Scanpy orchestration and storage.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
-
-Pre-release (`0.1.0`, not yet published). See [CHANGELOG.md](CHANGELOG.md).
-
-## Overview
-
-Cytos covers the cellular scale: which cell types and states are present in a tissue sample. The Python analysis itself runs in Scanpy. This crate runs those scripts, reads their output, and stores the results in the Keystone database so they can be queried alongside other data.
-
-Input is 10x-style data in AnnData (`.h5ad`) form. Parsing of that format is handled by [`tpt-soma-ingest`](../tpt-soma-ingest).
-
-## Modules
-
-| Module | Purpose |
-|--------|---------|
-| `scanpy` | `ScanpyOrchestrator` runs a Scanpy script over an input file, and `ScanpyScriptGenerator` writes a standard preprocessing script. |
-| `storage` | Parses cluster-label CSVs and ingests Scanpy output and expression matrices into the database. |
+`tpt-soma-cytos` runs single-cell transcriptomics analysis through Scanpy and stores the results in Postgres. It generates the preprocessing script, runs it, and ingests the expression matrix, cluster assignments and UMAP coordinates that come back. Downstream queries then read expression and clustering results by sample, gene or cluster.
 
 ## Features
 
-- **`ScanpyOrchestrator::new(script_path)`** and **`run(input, output)`** execute a Scanpy script and return a `ScanpyResult`. Failures are reported as `ScanpyError`.
-- **`ScanpyScriptGenerator::generate_preprocessing_script`** writes a reproducible preprocessing script, so the analysis that produced a result can be re-run.
-- **`build_cluster_map`** reads a `cell_id,cluster` CSV into a map. Rows that fail to decode are skipped rather than aborting the whole ingest.
-- **`ingest_scanpy_output`** and **`ingest_expression_matrix`** write results to Postgres.
-
-## Usage
-
-```rust
-use tpt_soma_cytos::scanpy::ScanpyOrchestrator;
-
-fn cluster(input: &str, output: &str) -> Result<(), Box<dyn std::error::Error>> {
-    let orchestrator = ScanpyOrchestrator::new("scripts/preprocess.py");
-    let result = orchestrator.run(input, output)?;
-    println!("{result:?}");
-    Ok(())
-}
-```
+- **Script generation** (`ScanpyScriptGenerator`, `generate_preprocessing_script`): writes a Scanpy preprocessing script for an AnnData input (cell and gene filtering, total-count normalization, log transform, highly variable genes, scaling, PCA, neighbors, UMAP and Leiden clustering).
+- **Orchestration** (`ScanpyOrchestrator`, `ScanpyResult`): runs the generated script in a Python environment and collects its outputs. Failures are reported as `ScanpyError`.
+- **Cluster mapping** (`build_cluster_map`): turns the per-cell cluster labels into a map from cluster to cell set.
+- **Ingestion** (`ingest_scanpy_output`, `ingest_expression_matrix`): loads the expression matrix and the clustering and UMAP results into Postgres.
+- **Storage** (`storage`): the Postgres layer for expression, samples and UMAP records. Read paths are in [`tpt-soma-core`](../tpt-soma-core/README.md) (`get_expression_by_gene`, `get_umap_by_cluster`).
 
 ## Requirements
 
-- Python with `scanpy` and `anndata` installed, available on `PATH`, for running the orchestrator.
+Orchestration needs a Python environment with `scanpy` installed and `python` on `PATH`. The Rust code does not link to Python. `ScanpyOrchestrator` runs the generated script as a subprocess.
 
-## Testing
+## Data flow
 
-```bash
+1. A 10x or AnnData file is ingested by [`tpt-soma-ingest`](../tpt-soma-ingest/README.md), which records its metadata and checksum.
+2. `ScanpyScriptGenerator` produces the preprocessing script for that file.
+3. `ScanpyOrchestrator` runs it and returns the outputs.
+4. `ingest_scanpy_output` stores expression, clusters and UMAP coordinates.
+5. Queries are served through the `expression` and `umap` routes in [`tpt-soma-api`](../tpt-soma-api/README.md), and access is audited.
+
+## Crate layout
+
+| Module | Responsibility |
+|---|---|
+| `scanpy` | `ScanpyOrchestrator`, `ScanpyScriptGenerator`, `ScanpyResult`, `ScanpyError`, script generation, cluster mapping |
+| `storage` | Persistence of expression, sample and UMAP data |
+
+## Running the tests
+
+```sh
 cargo test -p tpt-soma-cytos
 ```
 
-## Dependencies on other crates
+The unit tests cover script generation and cluster-map parsing without Python. Orchestration tests need Python with Scanpy installed. The coverage floor is 60% (see [coverage targets](../../docs/testing/coverage-targets.md)).
 
-`tpt-soma-core` (database access), `tpt-soma-capability` and `tpt-soma-audit` (access control and audit), `tpt-soma-ingest` (AnnData parsing), and `tpt-soma-harmonize` (cell-type and identifier mapping).
+## Related crates
+
+- [`tpt-soma-ingest`](../tpt-soma-ingest/README.md): reads the AnnData files this crate analyzes
+- [`tpt-soma-genomica`](../tpt-soma-genomica/README.md): variant data that is joined to expression
+- [`tpt-soma-core`](../tpt-soma-core/README.md): the Postgres pool and query helpers
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

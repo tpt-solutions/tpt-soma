@@ -1,86 +1,58 @@
 # tpt-soma-pathos
 
-Computational pathology for `tpt-soma`: models of disease processes built on the platform's clinical, CGM, and omics data. The current release covers metabolic and endocrine modeling, with initial oncology, longevity, cardiovascular, autoimmune, and infectious-disease modules.
+Computational pathology: metabolic/endocrine, oncology, longevity, and cardiovascular models.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
+`tpt-soma-pathos` turns measured data into disease-level estimates. Each sub-module covers one area of disease modelling and exposes plain functions that take clinical inputs and return scores, classifications or fitted curves. The models are small, published formulas and simple ODE-style dynamics; they are decision aids, not diagnoses.
 
-Pre-release (`0.1.0`, not yet published). These are initial, proxy-level models: useful for research exploration, not for clinical decisions. See [CHANGELOG.md](CHANGELOG.md).
+## Modules
 
-## Overview
+| Module | Models |
+|---|---|
+| `metabolic` | Insulin resistance (`homa_ir`), metabolic syndrome classification (`metabolic_syndrome_assessment`, NCEP ATP III), and a combined insulin-resistance risk score (`insulin_resistance_risk_score`) |
+| `oncology` | Gompertz tumor growth (`gompertz_closed_form`, `simulate_gompertz_growth`), RECIST response (`recist_response`), tumor microenvironment immunosuppression (`tme_immunosuppression_score`), and an immunotherapy response proxy (`immunotherapy_response_proxy`) |
+| `autoimmune` | Disease activity for rheumatoid arthritis (`das28_crp`, `classify_das28`) |
+| `cardiovascular` | Windkessel arterial pressure (`windkessel_pressure_trace`) and a 10-year ASCVD risk proxy (`ascvd_10yr_risk_proxy`) |
+| `infectious` | SIR epidemic dynamics (`simulate_sir`, `sir_final_size`, `basic_reproduction_number`) |
+| `longevity` | Phenotypic age proxy (`phenotypic_age_proxy`), senescence index (`senescence_index`), Gompertz mortality hazard (`hazard`) and its fit (`fit_gompertz_hazard`), and doubling time (`doubling_time`) |
 
-Pathos is the disease scale. It is organized by disease domain, not by organ, and it draws on the same underlying physiology. The modules are:
+The `Gompertz`, `GompertzHazard`, `Sir`, `Windkessel`, `Das28Input`, `MetabolicSyndromeInput` and `MetabolicSyndromeResult` types hold the inputs and fitted parameters.
 
-| Module | Domain | Status |
-|--------|--------|--------|
-| `metabolic` | Insulin resistance, metabolic syndrome, combined risk scores | Initial implementation |
-| `oncology` | Tumor microenvironment and immunotherapy response | Initial implementation |
-| `longevity` | Phenotypic age and senescence | Initial implementation |
-| `cardiovascular` | Cardiovascular risk | Initial implementation |
-| `autoimmune` | Disease activity (DAS28) | Initial implementation |
-| `infectious` | Transmission and herd immunity | Initial implementation |
+## Data classes
 
-## Functions
+| Constant | Value | Use |
+|---|---|---|
+| `DATA_CLASS_PATHOS_FINDING` | `pathos_finding` | Model outputs |
+| `DATA_CLASS_CLINICAL_TRIAL` | `clinical_trial` | Trial design and cohort metadata |
+| `DATA_CLASS_BIOMARKER` | `biomarker_discovery` | Biomarker association outputs |
 
-### Metabolic and endocrine
+Results are written under these classes, so access to them goes through the same [capability](../tpt-soma-capability/README.md) and [audit](../tpt-soma-audit/README.md) checks as the rest of the platform.
 
-- `homa_ir(glucose_mgdl, insulin_uiuml)`: HOMA-IR insulin-resistance index.
-- `metabolic_syndrome_assessment`: classifies a `MetabolicSyndromeInput` (waist circumference, sex, triglycerides, HDL, blood pressure, fasting glucose, and blood-pressure medication use) into a `MetabolicSyndromeResult`, following NCEP ATP III criteria.
-- `insulin_resistance_risk_score(homa_ir, tir_percent)`: combines HOMA-IR with time-in-range from CGM data.
+## Scope
 
-### Oncology
+These are first-slice implementations of each model's core formulas and dynamics. They are not calibrated against any particular population. Treat outputs as research estimates until a model is validated against local data. Parameters can be fitted with [`tpt-soma-simulacrum`](../tpt-soma-simulacrum/README.md).
 
-- `tme_immunosuppression_score(m2_macrophage_fraction, cd8_tcell_fraction)`
-- `immunotherapy_response_proxy(tme_score, tmb_proxy)`
+## Crate layout
 
-### Longevity
+Each sub-module is a single file under `src/`, and `error.rs` defines `PathosError`. `lib.rs` re-exports `PathosError` and `Result`.
 
-- `phenotypic_age_proxy(...)`
-- `senescence_index(chronological_age, phenotypic_age)`
+## Running the tests
 
-### Cardiovascular
-
-- `ascvd_10yr_risk_proxy(...)`
-
-### Autoimmune
-
-- `das28_crp(tjc28, sjc28, crp_mg_l, global_health)` and `das28_category(score)` for rheumatoid arthritis disease activity.
-
-### Infectious disease
-
-- `r0_from_growth_rate(growth_rate, mean_infectious_days)`
-- `herd_immunity_threshold(r0)`
-- `final_epidemic_size(r0)`
-
-## Usage
-
-```rust
-use tpt_soma_pathos::metabolic::homa_ir;
-
-fn main() -> Result<(), tpt_soma_pathos::PathosError> {
-    let ir = homa_ir(95.0, 8.0)?;
-    println!("HOMA-IR: {ir:.2}");
-    Ok(())
-}
-```
-
-## Error handling
-
-Inputs outside a model's valid range are rejected with `PathosError` rather than producing a value. Each function documents the range it expects.
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-pathos
 ```
 
-Each module has unit tests for its formulas and edge cases.
+## Related crates
 
-## Dependencies on other crates
+- [`tpt-soma-organon`](../tpt-soma-organon/README.md): the observations these models consume
+- [`tpt-soma-simulacrum`](../tpt-soma-simulacrum/README.md): the ODE solver and calibration used for fitting
+- [`tpt-soma-chronos`](../tpt-soma-chronos/README.md): CGM data used for glycemic models
 
-`tpt-soma-core`, `tpt-soma-capability`, and `tpt-soma-audit`.
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

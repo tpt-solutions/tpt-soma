@@ -1,88 +1,65 @@
 # tpt-soma-sandbox
 
-The host API surface for researcher-submitted compute in `tpt-soma`. Compute runs only when the caller's capability token authorizes the data class and action, and an optional WebAssembly backend isolates the guest code.
+Capability-gated host API surface for researcher-submitted compute (WASM sandbox).
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
+
+`tpt-soma-sandbox` is the seam through which researchers run their own code against platform data. Such code must go through this crate's host API, and the host checks the same capability token used everywhere else before any compute runs. Execution is pluggable: a passthrough backend for tests and local work, and a `wasmtime` backend that runs the code inside a WebAssembly sandbox.
+
+## Features
+
+- **`ResearcherCompute` trait**: the contract a backend implements. `run` takes input bytes and returns output bytes. The rest of the platform sees only this trait, so backends can be swapped.
+- **`execute_capability_scoped`**: the gate. It runs an operation only when the token's resource class matches the required class and its action matches the required action. An `admin` token is accepted for any action. Any mismatch returns `SandboxError::InsufficientScope` before the operation starts.
+- **`PassthroughCompute`**: a no-op backend that returns its input. Use it for tests and local development. It provides no isolation.
+- **`WasmtimeCompute`** (feature `wasmtime-backend`): runs a WebAssembly module with `wasmtime`, loaded from a file (`WasmtimeCompute::from_file`) or built in memory (`WasmtimeCompute::new`). The module follows the convention documented in `src/lib.rs`: it exports `run`, and the host passes the input through the module's memory.
+
+## Features (Cargo)
+
+| Feature | Default | Effect |
+|---|---|---|
+| `wasmtime-backend` | no | Enables `WasmtimeCompute` and the `wasmtime` dependency |
+
+## Security model
+
+1. A researcher submits a module and a token.
+2. The host checks the token's resource class and action against what the operation needs.
+3. Only then is the module run, inside the backend.
+
+Isolation comes from the WebAssembly runtime. The gate in step 2 controls what data the call is allowed to ask for. Do not use `PassthroughCompute` for untrusted code.
+
+See [ADR 007](../../docs/adr/007-deferred-items-status.md) for the sandbox plan and status, and [ADR 002](../../docs/adr/002-custom-capability-tokens.md) for the token model.
 
 ## Status
 
-Pre-release (`0.1.0`, not yet published). The default backend is a passthrough for tests and local development and does not isolate anything. Real isolation requires the `wasmtime-backend` feature. See [CHANGELOG.md](CHANGELOG.md).
+The sandbox is not yet wired into [`tpt-soma-api`](../tpt-soma-api/README.md): no route calls `execute_capability_scoped` yet. Isolation depends on the `wasmtime-backend` feature, so do not treat `PassthroughCompute` as a sandbox.
 
-## Overview
+## Crate layout
 
-The platform's design principle is to move compute to the data rather than data to the compute. Researchers submit code that runs next to the data, so that code must be contained and must respect the same access rules as any other request.
+| Item | Responsibility |
+|---|---|
+| `ResearcherCompute` | Backend trait |
+| `execute_capability_scoped` | Capability gate |
+| `PassthroughCompute` | Test and development backend |
+| `WasmtimeCompute` | WebAssembly backend (feature `wasmtime-backend`) |
+| `SandboxError`, `Result` | Errors: `InsufficientScope`, `Compute` |
 
-This crate provides that boundary:
+## Running the tests
 
-- `ResearcherCompute` is the trait an execution backend implements.
-- `execute_capability_scoped` checks the token before it calls any backend.
-- `WasmtimeCompute` (behind a feature flag) runs a WebAssembly guest in a fresh store for each call.
-
-## Authorization
-
-`execute_capability_scoped(token, required_class, required_action, op, input)` allows the call only when:
-
-- the token's `resource_class` equals `required_class`, and
-- the token's `action` equals `required_action`, or is `admin`.
-
-Otherwise it returns `SandboxError::InsufficientScope` and the backend is never invoked.
-
-## Backends
-
-| Backend | Feature | Isolation |
-|---------|---------|-----------|
-| `PassthroughCompute` | default | None. Returns its input unchanged. For tests and local development only. |
-| `WasmtimeCompute` | `wasmtime-backend` | WebAssembly sandbox via `wasmtime`. Each call gets its own `Store`, so guest state does not persist between calls. |
-
-## WASM guest contract
-
-Guest modules follow a small ABI that any guest toolchain can satisfy:
-
-- Export a linear memory named `memory`.
-- Export `run(input_len: i32) -> i32`.
-- The host writes the request into guest memory at offset `1024`, calls `run` with the payload length, and reads the result from offset `2048`. `run` returns the result length.
-
-Guests can be written in Rust (`cdylib` targeting `wasm32-unknown-unknown`), C, TinyGo, or WAT.
-
-## Usage
-
-```rust
-use tpt_soma_capability::CapabilityToken;
-use tpt_soma_sandbox::{execute_capability_scoped, PassthroughCompute};
-
-fn run(token: &CapabilityToken) -> Result<Vec<u8>, tpt_soma_sandbox::SandboxError> {
-    execute_capability_scoped(token, "genomic_variant", "read", &PassthroughCompute, b"request")
-}
-```
-
-With the feature enabled:
-
-```toml
-tpt-soma-sandbox = { version = "0.1.0", features = ["wasmtime-backend"] }
-```
-
-```rust
-use tpt_soma_sandbox::{ResearcherCompute, WasmtimeCompute};
-
-fn run_guest(wasm: &std::path::Path) -> Result<(), tpt_soma_sandbox::SandboxError> {
-    let guest = WasmtimeCompute::from_file(wasm)?;
-    let output = guest.run(b"request")?;
-    println!("{} bytes returned", output.len());
-    Ok(())
-}
-```
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-sandbox
 cargo test -p tpt-soma-sandbox --features wasmtime-backend
 ```
 
-## Dependencies on other crates
+## Related crates
 
-`tpt-soma-capability`.
+- [`tpt-soma-capability`](../tpt-soma-capability/README.md): the tokens this crate checks
+- [`tpt-soma-api`](../tpt-soma-api/README.md): the intended host for this sandbox (not yet wired)
+- [`tpt-soma-audit`](../tpt-soma-audit/README.md): the ledger that would record each run
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

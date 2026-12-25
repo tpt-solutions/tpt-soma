@@ -2,15 +2,20 @@
 
 All notable changes to `tpt-soma-sandbox` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- `ResearcherCompute` trait: the seam where an execution backend plugs in.
-- `execute_capability_scoped`, which checks the token's resource class and action before invoking any backend. `admin` tokens are permitted for any action.
-- `PassthroughCompute` backend for tests and local development. It does not isolate anything.
-- `SandboxError` with `InsufficientScope` and `Compute` variants.
-- Feature `wasmtime-backend`, which adds `WasmtimeCompute`: a WebAssembly backend that compiles a guest module once and runs each call in a fresh store.
-- A documented guest ABI: the guest exports `memory` and `run(input_len) -> output_len`, with input at offset 1024 and output at offset 2048.
+- `WasmtimeCompute` backend behind the `wasmtime-backend` feature, loading modules from a file or from memory. (2026-08-08)
+
+## Initial development
+
+### Added
+
+- `ResearcherCompute` trait, `execute_capability_scoped` capability gate, and `PassthroughCompute` for tests and local development. (2026-08-08)
+
+### Changed
+
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

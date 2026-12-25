@@ -2,24 +2,30 @@
 
 All notable changes to `tpt-soma-api` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- HTTP API server (`ApiServer`, `tpt-soma-api` binary) under `/api/v1`, covering ingestion, cohorts, variants, expression, UMAP, CGM, clinical trajectories, organ imaging, organ-system graph, cross-phase subject summaries, and simulations.
-- Arrow Flight server (`FlightServer`, `tpt-soma-flight` binary) with a capability check on every call.
-- Capability middleware (`capability_middleware`) that verifies token signature, expiry, revocation, resource class, action, and cohort scope.
-- Route-level authorization policy (`enforce_route_policy`, `required_capability_for`), covering each protected route's resource classes and minimum action.
-- Flight resource-class policy restricting which data classes each Flight data type may be read under.
-- Graph-scope enforcement (`graph_scope_allows`) for tokens restricted to specific OSG nodes or edges.
-- Cross-domain aggregate export endpoint, which releases one differentially private count across several data classes and spends the cohort's budget once.
-- Query fingerprinting (`compute_query_fingerprint`) for audit records, so no raw PHI values are logged.
-- Admin tooling (`tpt-soma-admin` binary) for issuing capability tokens.
-- Signing-key loading (`load_signing_key`). With `TPT_ENFORCE_SECRETS=1` the server refuses to start without a configured key.
+- Clinical trial routes (`/api/v1/trials`, screening, adverse events and AE summary) behind the capability and audit choke point. (2026-10-26)
+- Device-state write path over Arrow Flight `DoPut`, audited in the ledger. (2026-10-25)
+- Systemic query endpoint (`/api/v1/systemic/query`) with the `simulation_output` policy. (2026-10-25)
+- In-house metrics module that renders Prometheus text format at `/metrics`. (2026-10-25)
 
-### Security
+### Changed
 
-- With `TPT_ENFORCE_SECRETS=1`, signing-key loading fails closed: the server refuses to start rather than generating an ephemeral key.
-- Without that setting, an ephemeral development key is generated and a warning is logged.
+- Flight service moved to the in-house `tpt-soma-flight` stack in place of `arrow-flight`. (2026-10-25)
+
+## Initial development
+
+### Added
+
+- Simulation endpoints, differential privacy on simulation aggregates, and Chronos/Plexus mirroring of simulation outputs. (2026-08-08)
+- Capability middleware security tests and audit-chain tampering tests. (2026-08-04)
+- Phase 2 Chronos and Organon storage integration. (2026-08-03)
+- Phase 1 REST and Flight server, capability middleware and audit integration. (2026-08-02)
+
+### Changed
+
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

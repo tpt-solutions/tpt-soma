@@ -2,21 +2,22 @@
 
 All notable changes to `tpt-soma-audit` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- `AuditLedger` for appending hash-chained events to Postgres, with tail-hash lookup.
-- `AuditEvent` schema: actor, data class, action, cohort or sample scope, timestamp, query fingerprint, and outcome. Raw PHI values are excluded by design.
-- Chain-integrity verification: `verify_chain` for the database and `verify_chain_in_memory` for slices of events. Returns a `ChainReport`.
-- `ComplianceReporter` for cohort access reports over a date range.
-- `run_integrity_check` and `generate_compliance_report` job helpers.
-- `audit-cli` binary with `verify-chain` and `cohort-access` subcommands.
-- Integrity tests covering detection of modified or reordered events.
+- Integrity alerting: `AlertSink`, `TracingAlertSink`, `IntegrityAlert`, and `check_and_alert` to report chain failures. (2026-10-26)
 
-### Known limitations
+## Initial development
 
-- Chain mismatches are printed as diagnostics. There is no alerting integration yet.
-- The head hash is not yet exported or anchored outside the database.
+### Added
+
+- Security tests for audit-chain tampering. (2026-08-04)
+- Compliance report generator and `tpt-soma-audit` CLI. (2026-08-02)
+- Append-only, hash-chained `AuditLedger` with chain verification and the integrity job. (2026-08-02)
+
+### Changed
+
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

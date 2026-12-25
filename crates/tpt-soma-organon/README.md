@@ -1,79 +1,63 @@
 # tpt-soma-organon
 
-Organ-function support for `tpt-soma`: clinical calculators (ejection fraction, eGFR, pulmonary and liver interpretation), FHIR and CSV ingestion of clinical observations, organ imaging metadata, and the cross-organ coupling graph used to trace how dysfunction in one organ cascades to others.
+Organ function, FHIR/CSV ingestion, imaging metadata, and clinical calculators.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
+`tpt-soma-organon` models the health of individual organs. It ingests clinical observations (FHIR resources and CSV exports), organ imaging metadata, and computes standard clinical scores. It also represents organs as a graph, so that a dysfunction in one system can be traced to others.
 
-Pre-release (`0.1.0`, not yet published). See [CHANGELOG.md](CHANGELOG.md).
+## Features
 
-## Overview
+- **Clinical observations** (`ingestion`, `loinc`): parses FHIR `Observation` resources (`parse_fhir_observation`) and organ-function CSV files (`parse_organ_function_csv`, `csv_to_clinical_observation`). Observations are keyed by LOINC code, and the `loinc` module holds the constants for the analytes the platform uses (for example `CREATININE`, `ALT`, `HBA1C`, `EJECTION_FRACTION`, `FEV1`, `TROPONIN_I`). Each observation carries a `ReferenceStatus`.
+- **Imaging metadata** (`imaging`): `parse_dicom_metadata` and `validate_dicom_metadata` read DICOM headers, not pixel data. `generate_imaging_object_key` builds the object-store key, and `ImagingModality` and `Laterality` classify the study.
+- **Clinical calculators** (`calculator`): `gfr_ckd_epi_2021` (eGFR), `ejection_fraction`, `ast_alt_ratio`, and the `LiverInterpretation` and `PulmonaryInterpretation` enums classify results. Each calculator's inputs and output are documented on the function.
+- **Organ-system graph** (`organ_system`): `OrganSystemGraph` holds organs as nodes and couplings as edges, typed by `CouplingType` and graded by `EvidenceLevel`. `find_paths` and `get_neighbors` navigate it, `cascade_risk` estimates downstream risk, and `simulate_cascade` steps a failure through it.
+- **Storage** (`storage`): `insert_clinical_observation`, `insert_clinical_observations`, `insert_organ_imaging_record` and `insert_fhir_resource_payload` persist records. Graph data is saved with `to_file` and reloaded with `from_file`.
 
-Organon is the organ scale: the function and dysfunction of individual organ systems. It builds on the genomic and single-cell foundation and uses [`tpt-soma-chronos`](../tpt-soma-chronos) for longitudinal organ-function data.
+Code mapping is provided by [`tpt-soma-harmonize`](../tpt-soma-harmonize/README.md), and `OrganonError` wraps its errors in a `Harmonization` variant.
 
-## Modules
+## Data classes
 
-| Module | Purpose |
-|--------|---------|
-| `calculator` | Clinical calculators and their interpretations, plus a versioned reference-range table. |
-| `ingestion` | FHIR Patient, Observation, and Condition parsing, and CSV ingestion of organ-function records. |
-| `imaging` | DICOM metadata parsing and validation, and object key generation for imaging files in object storage. |
-| `organ_system` | `OrganSystemGraph`: organ nodes, coupling edges, neighbor and path queries, risk scores, and cascade simulation. |
-| `organ_systems` | Predefined organ-system definitions. |
-| `storage` | Writes clinical observations, FHIR payloads, and imaging records to the database. |
+| Constant | Value | Use |
+|---|---|---|
+| `DATA_CLASS_CLINICAL_OBSERVATION` | `clinical_observation` | Lab, vital and FHIR observations |
+| `DATA_CLASS_ORGAN_IMAGING` | `organ_imaging` | Imaging study metadata |
 
-## Calculators
+## Crate layout
 
-| Function | Output |
-|----------|--------|
-| `ejection_fraction(edv, esv)` | Ejection fraction from end-diastolic and end-systolic volumes. |
-| `gfr_ckd_epi_2021(creatinine, age, is_female, is_black)` | eGFR using the CKD-EPI 2021 equation. |
-| `PulmonaryFunction::new(fev1, fvc, pef)` and `interpret()` | Pulmonary function interpretation. |
-| `LiverPanel::new(alt, ast, alp, ggt, bili)`, `ast_alt_ratio()`, and `interpret()` | Liver panel interpretation. |
-| `ReferenceRanges::check(test, value)` | A `ReferenceStatus` of `Low`, `Normal`, `High`, or `Unknown` (no range configured for that test), against the configured ranges. |
+| Module | Responsibility |
+|---|---|
+| `calculator` | Clinical score functions and interpretation enums |
+| `imaging` | DICOM metadata parsing and object keys |
+| `ingestion` | FHIR and CSV parsers |
+| `loinc` | LOINC code constants |
+| `organ_system` | Organ-system graph, paths, cascades |
+| `storage` | Postgres persistence |
 
-## Usage
+Errors are reported as `OrganonError`. Errors from the capability, audit, Chronos and harmonization layers are mapped into their own variants.
 
-```rust
-use tpt_soma_organon::calculator::{ejection_fraction, gfr_ckd_epi_2021};
+## Configuration files
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let ef = ejection_fraction(120.0, 50.0)?;
-    let egfr = gfr_ckd_epi_2021(1.0, 55, false, false)?;
-    println!("EF: {ef:.1}%  eGFR: {egfr:.1} mL/min/1.73m²");
-    Ok(())
-}
-```
+`config/reference_ranges.json` holds the reference ranges as data, so they can be reviewed without a code change.
 
-## Ingestion
+## Running the tests
 
-- `parse_fhir_observation` and `parse_fhir_condition` convert FHIR R4-style resources into `ClinicalObservation` and `ClinicalCondition`. Both use LOINC codes where available.
-- `parse_organ_function_csv` reads organ-function CSV exports. `csv_to_clinical_observation` converts each row.
-- Reference ranges are loaded from `config/`, so thresholds can be changed without recompiling.
-
-## Organ-system graph
-
-`OrganSystemGraph` models organs as nodes and `CrossOrganCoupling` edges, each with a `CouplingType` and an `EvidenceLevel`. The graph supports:
-
-- neighbor lookup and path finding between organs,
-- `cascade_risk`, which scores how far dysfunction in a source organ is likely to reach within a number of hops,
-- `simulate_cascade`, which returns the `DysfunctionCascade` for a source organ.
-
-The `/api/v1/organ-system-graph` and `/cascade` endpoints in [`tpt-soma-api`](../tpt-soma-api) expose this graph.
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-organon
 ```
 
-`tests/golden_file_tests.rs` checks calculator and ingestion output against reference values.
+`tests/golden_file_tests.rs` checks parsers and calculators against recorded outputs. The coverage floor is 65% (see [coverage targets](../../docs/testing/coverage-targets.md)).
 
-## Dependencies on other crates
+## Related crates
 
-`tpt-soma-core`, `tpt-soma-capability`, `tpt-soma-audit`, `tpt-soma-harmonize` (LOINC mapping), and `tpt-soma-chronos`.
+- [`tpt-soma-chronos`](../tpt-soma-chronos/README.md): longitudinal trajectories for organ function
+- [`tpt-soma-harmonize`](../tpt-soma-harmonize/README.md): LOINC and SNOMED mapping
+- [`tpt-soma-pathos`](../tpt-soma-pathos/README.md): disease models that use these observations
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.

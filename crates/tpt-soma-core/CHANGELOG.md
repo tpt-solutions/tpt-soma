@@ -2,23 +2,24 @@
 
 All notable changes to `tpt-soma-core` are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/). Until 1.0.0, minor versions may include breaking changes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this crate uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
 ### Added
 
-- Postgres connection pooling (`create_pool`) and migration runner (`run_migrations`) over `sqlx`, with `CoreError`.
-- Nine versioned SQL migrations, from the audit ledger through the Phase 1 to Phase 4 schemas, the Plexus graph schema, simulation-to-Chronos mirroring, and clinical adverse events.
-- Query helpers for variants, expression, UMAP clusters, cohort samples, clinical observations, CGM readings, organ imaging, and cross-phase subject summaries.
-- Plexus graph helpers: `graph_neighbors`, `graph_bfs`, and `plex_match`.
-- `ObjectStoreClient` for MinIO and S3, with checksum-on-write.
-- `DifferentialPrivacy` with the Laplace mechanism, per-cohort epsilon budgets (`spend_budget`, `remaining_budget`), and `BudgetError`.
-- `DifferentialPrivacyService` with `cohort_aggregate_export` and `cross_domain_aggregate_export`, the single enforcement path for aggregate releases.
-- Optional `BudgetAuditHook`, so each budget spend can be recorded in the audit ledger.
-- Federated result support: scope-key derivation, signed result envelopes, and ledger-consistency proofs.
-- Test helpers (`test_pool`) and tests for differential-privacy behavior, cross-phase data, and load.
+- Migration 10: clinical trial results (`trial_enrollments`, `trial_adverse_events`). (2026-10-26)
+- Migration 9: device-state observations, written through Arrow Flight `DoPut`. (2026-10-25)
 
-### Known limitations
+## Initial development
 
-- Epsilon spend is held in an in-memory map inside `DifferentialPrivacy`, so balances reset when the process restarts. The audit hook records each spend, but nothing restores balances from it yet.
+### Added
+
+- Cross-domain differential-privacy aggregate exports. (2026-08-08)
+- Federated result envelopes with HMAC authentication and ledger consistency proofs. (2026-08-08)
+- Security tests for capability middleware and audit tampering. (2026-08-04)
+- Connection pool, query helpers, differential privacy, and migrations 1 to 8 (audit ledger, Phase 1 schema, scRNA UMAP, Plexus graph, Phase 2 Chronos and Organon, Phase 3 simulacrum, Phase 4 OSG, simulation mirroring).
+
+### Changed
+
+- Dual MIT OR Apache-2.0 licensing. (2026-08-08)

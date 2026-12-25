@@ -3,7 +3,10 @@ import './App.css';
 import UmapViewer from './UmapViewer';
 import PhysiologyPanel from './PhysiologyPanel';
 import SimulationPanel from './SimulationPanel';
+import SystemicQueryPanel from './SystemicQueryPanel';
 import OsgTopologyPanel from './OsgTopologyPanel';
+import type { components } from './api/schema';
+import { createApiClient, unwrap } from './api/client';
 
 // Response shapes come from docs/api/openapi.json, so the UI cannot drift from the API.
 type Sample = components['schemas']['SampleRecord'];
@@ -220,6 +223,7 @@ function App() {
 
       <PhysiologyPanel token={token} />
       <SimulationPanel token={token} />
+      <SystemicQueryPanel token={token} />
       <OsgTopologyPanel token={token} />
     </div>
   );

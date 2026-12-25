@@ -2,7 +2,11 @@
 //! biomarker-discovery results.
 
 use crate::biomarker::BiomarkerResult;
-use crate::trial::{AdverseEvent, AeOutcome, validate_adverse_event};
+use crate::protocol::{Arm, ProtocolDesign, Visit, validate_design};
+use crate::trial::{
+    AdverseEvent, AeSummary, Criterion, SubjectFeatures, evaluate_eligibility,
+    summarize_adverse_events,
+};
 use crate::{ClinicaError, Result};
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{PgPool, Row};
@@ -440,42 +444,6 @@ pub async fn record_biomarker(
     .bind(result.statistic)
     .bind(result.p_value)
     .bind(serde_json::json!({ "effect_size": result.effect_size }))
-    .execute(pool)
-    .await
-    .map_err(ClinicaError::Database)?;
-    Ok(id)
-}
-
-/// Map an [`AeOutcome`] to its stored text form.
-fn outcome_str(o: AeOutcome) -> &'static str {
-    match o {
-        AeOutcome::Recovered => "recovered",
-        AeOutcome::Recovering => "recovering",
-        AeOutcome::Ongoing => "ongoing",
-        AeOutcome::Fatal => "fatal",
-        AeOutcome::Unknown => "unknown",
-    }
-}
-
-/// Record an adverse event (validated before insert).
-pub async fn insert_adverse_event(pool: &PgPool, ae: &AdverseEvent) -> Result<Uuid> {
-    validate_adverse_event(ae)?;
-    let id = Uuid::new_v4();
-    sqlx::query(
-        r#"
-        INSERT INTO adverse_events
-            (id, subject_id, arm, term, grade, serious, onset_day, outcome)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        "#,
-    )
-    .bind(id)
-    .bind(&ae.subject_id)
-    .bind(&ae.arm)
-    .bind(&ae.term)
-    .bind(i16::from(ae.grade))
-    .bind(ae.serious)
-    .bind(i32::try_from(ae.onset_day).map_err(|e| ClinicaError::InvalidInput(e.to_string()))?)
-    .bind(outcome_str(ae.outcome))
     .execute(pool)
     .await
     .map_err(ClinicaError::Database)?;

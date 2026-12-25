@@ -1,73 +1,59 @@
 # tpt-soma-harmonize
 
-Deterministic ontology mapping for `tpt-soma`, with a human-in-the-loop review queue. Local identifiers are mapped to standard ontologies: dbSNP rsIDs, HGNC gene symbols, LOINC codes, and SNOMED CT terms.
+Deterministic ontology mapping (dbSNP rsID, HGNC, LOINC, SNOMED) with human-in-the-loop review.
 
-Part of the [`tpt-soma`](https://github.com/tpt-soma/tpt-soma) multi-scale computational physiology platform.
+Part of the `tpt-soma` multi-scale computational physiology platform.
 
-## Status
+`tpt-soma-harmonize` makes sure that the same clinical or genomic concept is always stored under the same code. It holds mapping tables from local terms to standard ontologies, resolves incoming terms against them, and queues anything it cannot map confidently for a person to review. A mapping only changes when a reviewer changes it.
 
-Pre-release (`0.1.0`, not yet published). See [CHANGELOG.md](CHANGELOG.md).
+## Features
 
-## Overview
+- **Mapping tables** (`mapping`): `MappingTable` holds `MappingEntry` rows from a source term to a target code. Each entry is tagged with an `OntologySource`: dbSNP rsIDs, HGNC gene symbols, LOINC observation codes, SNOMED CT concepts or UBERON anatomy terms. `with_confidence` and `with_notes` record how a mapping was made, and `seed_phase1_phase2` loads the initial tables.
+- **Deterministic resolution**: `resolve` and `resolve_entry` look up a term in the table and return its mapping. The same input always gives the same result, with no fuzzy matching in the resolution path.
+- **Review queue** (`review`): `ReviewQueue` collects `Unmapped` terms that did not resolve. `load_queue` and `save_queue` persist it, and reviewed decisions come back in through the CSV import.
+- **CSV I/O** (`io`): `import_csv_mappings` loads reviewed mappings in bulk, and `export_queue_to_csv` writes the queue out for a reviewer. The CSV round trip is covered by tests.
+- **Persistence**: `load_mapping_table` and `save_mapping_table` store tables in Postgres. `insert`, `insert_simple` and `get_by_source` give direct access.
+- **Review CLI** (`review-cli`): an operator tool for working the queue in a terminal.
 
-Data arrives with local codes, and `tpt-soma` needs standard ones. This crate applies a mapping table to each incoming identifier. Identifiers that the table does not cover are not guessed. They go into a review queue, where a person resolves them. The resolved answers are then written back into the table.
+## Human-in-the-loop review
 
-The mapping is deterministic: the same table and input always give the same output. Fuzzy or LLM-assisted matching, described in the system design, is not implemented in this crate. Any such suggestion would go through the same review queue.
+1. A term arrives from ingestion or an observation feed.
+2. `resolve` looks it up. If it matches, the mapped code is used.
+3. If not, the term is added to the `ReviewQueue` as `Unmapped`.
+4. A reviewer maps it with `review-cli` or by exporting, editing and re-importing the CSV.
+5. The new mapping is saved with its confidence and notes, so the decision is auditable.
 
-## Ontologies
+Resolution never invents a mapping. Entries reach the table through `seed_phase1_phase2` or a CSV import of reviewed decisions.
 
-`OntologySource` identifies the target:
+## Crate layout
 
-| Variant | Ontology |
-|---------|----------|
-| `DbSNP` | dbSNP variant identifiers (rsIDs) |
-| `HGNC` | HGNC gene symbols |
-| `LOINC` | LOINC codes for clinical observations |
-| `SNOMED` | SNOMED CT clinical terms |
+| Module | Responsibility |
+|---|---|
+| `mapping` | `MappingTable`, `MappingEntry`, `OntologySource`, resolution |
+| `review` | `ReviewQueue`, `Unmapped`, queue persistence |
+| `io` | `import_csv_mappings`, `export_queue_to_csv` |
+| `bin/review_cli.rs` | The `review-cli` binary |
 
-## Modules
+Errors are reported as `HarmonizeError`: mapping, review, database, I/O, serialization and CSV failures.
 
-| Module | Purpose |
-|--------|---------|
-| `mapping` | `MappingEntry` and `MappingTable`, a multi-ontology table with source information on each entry. |
-| `review` | `ReviewQueue` and `Unmapped`, the pending items waiting for a person to resolve. |
-| `io` | JSON persistence for tables and queues, and CSV import and export for review. |
+## Running the tests
 
-## Review workflow
-
-1. Map identifiers with the table. Anything unmapped is added to the `ReviewQueue`.
-2. Export the queue with `export_queue_to_csv`. Each row has `identifier,source,resolved_mapping`, with the last column left blank.
-3. A reviewer fills in `resolved_mapping`.
-4. Import the file with `import_csv_mappings`. Each non-empty mapping is applied to the table and removed from the queue. The function returns how many mappings it applied.
-
-The `review-cli` binary (`src/bin/review_cli.rs`) runs these steps from the command line.
-
-## Usage
-
-```rust
-use tpt_soma_harmonize::{MappingTable, ReviewQueue};
-use tpt_soma_harmonize::io::{load_mapping_table, save_mapping_table};
-
-fn persist(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let table = load_mapping_table(path)?;
-    // ... apply mappings ...
-    save_mapping_table(path, &table)?;
-    Ok(())
-}
-```
-
-`load_mapping_table` and `load_queue` return an empty value when the file does not exist, so first-run setup needs no special case.
-
-## Errors
-
-`HarmonizeError` covers mapping and review errors, plus wrapped database, I/O, JSON, and CSV errors.
-
-## Testing
-
-```bash
+```sh
 cargo test -p tpt-soma-harmonize
 ```
 
+The coverage floor is 75% (see [coverage targets](../../docs/testing/coverage-targets.md)).
+
+## Related crates
+
+- [`tpt-soma-ingest`](../tpt-soma-ingest/README.md): produces the terms that get harmonized
+- [`tpt-soma-genomica`](../tpt-soma-genomica/README.md): variant and gene identifiers
+- [`tpt-soma-organon`](../tpt-soma-organon/README.md): LOINC-coded clinical observations
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-Licensed under either of [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE) at your option.
+Licensed under either of MIT or Apache-2.0 at your option.
