@@ -3,6 +3,7 @@ import './App.css';
 import UmapViewer from './UmapViewer';
 import PhysiologyPanel from './PhysiologyPanel';
 import SimulationPanel from './SimulationPanel';
+import OsgTopologyPanel from './OsgTopologyPanel';
 
 interface Sample {
   sample_id: string;
@@ -262,6 +263,7 @@ function App() {
 
       <PhysiologyPanel token={token} />
       <SimulationPanel token={token} />
+      <OsgTopologyPanel token={token} />
     </div>
   );
 }
