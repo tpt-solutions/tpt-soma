@@ -21,7 +21,7 @@ pub fn sample_variance(xs: &[f64]) -> f64 {
 }
 
 /// Error function via Abramowitz & Stegun 7.1.26.
-fn erf(x: f64) -> f64 {
+pub(crate) fn erf(x: f64) -> f64 {
     let sign = if x < 0.0 { -1.0 } else { 1.0 };
     let ax = x.abs();
     let t = 1.0 / (1.0 + 0.3275911 * ax);
@@ -34,7 +34,7 @@ fn erf(x: f64) -> f64 {
 }
 
 /// Standard normal CDF.
-fn normal_cdf(z: f64) -> f64 {
+pub fn normal_cdf(z: f64) -> f64 {
     0.5 * (1.0 + erf(z / 2.0_f64.sqrt()))
 }
 
@@ -94,6 +94,33 @@ pub fn pearson_r(x: &[f64], y: &[f64]) -> Result<f64> {
         return Err(ClinicaError::Stats("zero variance in input".to_string()));
     }
     Ok(num / denom)
+}
+
+/// Standard normal quantile (inverse CDF), by bisection on [`normal_cdf`].
+/// `p` must lie strictly in (0, 1).
+pub fn normal_quantile(p: f64) -> Result<f64> {
+    if !(p > 0.0 && p < 1.0) {
+        return Err(ClinicaError::Stats("p must be in (0, 1)".to_string()));
+    }
+    let (mut lo, mut hi) = (-40.0_f64, 40.0_f64);
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if normal_cdf(mid) < p {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    Ok(0.5 * (lo + hi))
+}
+
+/// Survival function of the chi-square distribution with 1 degree of freedom,
+/// `P(X > x)`. Uses `P(|Z| > sqrt(x)) = erfc(sqrt(x / 2))`.
+pub fn chi2_1df_sf(x: f64) -> f64 {
+    if x <= 0.0 {
+        return 1.0;
+    }
+    (1.0 - erf((x / 2.0).sqrt())).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
