@@ -41,7 +41,17 @@ impl DifferentialPrivacy {
         count as f64 + self.laplace_noise(sensitivity)
     }
 
+    /// Adds epsilon that an earlier process already spent, read back from the
+    /// audit ledger. No budget check: the spend has already happened.
+    pub fn restore_spend(&mut self, cohort: &str, amount: f64) {
+        *self.spent.entry(cohort.to_string()).or_insert(0.0) += amount;
+    }
+
     pub fn spend_budget(&mut self, cohort: &str, amount: f64) -> Result<BudgetSpend, BudgetError> {
+        // Checked before the budget so a negative amount cannot refund epsilon.
+        if !is_valid_spend(amount) {
+            return Err(BudgetError::InvalidSensitivity);
+        }
         let current = self.spent.entry(cohort.to_string()).or_insert(0.0);
         if *current + amount > self.epsilon {
             return Err(BudgetError::Exhausted);
@@ -57,6 +67,19 @@ impl DifferentialPrivacy {
         let spent = self.spent.get(cohort).copied().unwrap_or(0.0);
         self.epsilon - spent
     }
+
+    /// Same check as [`Self::spend_budget`], without spending anything.
+    pub fn can_spend(&self, cohort: &str, amount: f64) -> bool {
+        if !is_valid_spend(amount) {
+            return false;
+        }
+        let spent = self.spent.get(cohort).copied().unwrap_or(0.0);
+        spent + amount <= self.epsilon
+    }
+
+    pub fn epsilon(&self) -> f64 {
+        self.epsilon
+    }
 }
 
 impl DifferentialPrivacyService {
@@ -67,6 +90,14 @@ impl DifferentialPrivacyService {
         }
     }
 
+    /// Restores spend recorded in an earlier process. See [`DifferentialPrivacy::restore_spend`].
+    pub fn restore_spend(&mut self, cohort: &str, amount: f64) {
+        self.engine.restore_spend(cohort, amount);
+    }
+
+    /// Observes each spend. The hook is synchronous, so it cannot wait on a
+    /// database write. Anything that must be durable before a result is released
+    /// (the API does this) has to be awaited by the caller instead.
     pub fn with_audit_hook(mut self, hook: BudgetAuditHook) -> Self {
         self.on_spend = Some(hook);
         self
@@ -92,6 +123,16 @@ impl DifferentialPrivacyService {
 
     pub fn remaining_budget(&self, cohort: &str) -> f64 {
         self.engine.remaining_budget(cohort)
+    }
+
+    /// Dry run of [`Self::spend_budget`]: reports whether it would succeed
+    /// without spending or auditing anything.
+    pub fn can_spend(&self, cohort: &str, amount: f64) -> bool {
+        self.engine.can_spend(cohort, amount)
+    }
+
+    pub fn epsilon_cap(&self) -> f64 {
+        self.engine.epsilon()
     }
 
     pub fn cohort_aggregate_export(
@@ -127,6 +168,14 @@ impl DifferentialPrivacyService {
 pub enum BudgetError {
     #[error("differential privacy budget exhausted")]
     Exhausted,
+    #[error("sensitivity must be a positive, finite number")]
+    InvalidSensitivity,
+}
+
+/// A spend must be a positive, finite epsilon. NaN and infinity pass a plain
+/// `> 0.0` test only by accident, so both are checked explicitly.
+fn is_valid_spend(amount: f64) -> bool {
+    amount.is_finite() && amount > 0.0
 }
 
 #[cfg(test)]
@@ -157,6 +206,18 @@ mod tests {
         }
         let mean = sum / 1000.0;
         assert!(mean > 40.0 && mean < 60.0, "mean={}", mean);
+    }
+
+    #[test]
+    fn test_restored_spend_counts_against_budget() {
+        let mut service = DifferentialPrivacyService::new(1.0);
+        service.restore_spend("cohort-a", 0.9);
+        assert!((service.remaining_budget("cohort-a") - 0.1).abs() < 1e-12);
+        assert!(
+            service
+                .spend_budget("cohort-a", "researcher-1", 0.2)
+                .is_err()
+        );
     }
 
     #[test]
