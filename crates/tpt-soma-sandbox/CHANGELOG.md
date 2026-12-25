@@ -8,7 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- `WasmtimeCompute` backend behind the `wasmtime-backend` feature, loading modules from a file or from memory. (2026-08-08)
+- `TptWasmCompute` backend behind the `tpt-wasm-backend` feature, loading WASM binaries from a file or from memory, with a 5-second per-call deadline. Uses the `tpt-wasm` interpreter tier (no native JIT).
+
+### Changed
+
+- Replaced the `wasmtime` backend (`wasmtime-backend` feature) with `tpt-wasm`. Wasmtime's Apache-2.0 WITH LLVM-exception crates are not on the license allow list, so the feature is now license-clean.
 
 ## Initial development
 

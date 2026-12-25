@@ -14,7 +14,7 @@ homepage.workspace = true
 
 [features]
 default = []
-wasmtime-backend = ["dep:wasmtime"]
+tpt-wasm-backend = ["dep:tpt-wasm"]
 
 [dependencies]
 tpt-soma-capability = { path = "../tpt-soma-capability", version = "0.1.0" }
@@ -22,4 +22,6 @@ thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
-wasmtime = { version = "47", optional = true }
+# Interpreter tier only: `default-features = false` leaves out the native JIT (and its
+# `unsafe` code), so guest modules never run as machine code.
+tpt-wasm = { version = "0.1", optional = true, default-features = false }
